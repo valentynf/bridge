@@ -104,7 +104,8 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 (p) => p.id === data.playerId
             );
             if (!player) return;
-            const cardsText = data.cardsPlayed
+            const cardsText = [...data.cardsPlayed]
+                .reverse()
                 .map((c) => `${c.rank}${getSuitSymbol(c.suit)}`)
                 .join(" ");
             setAnnouncement(`${player.nickname} played: ${cardsText}`);
@@ -326,7 +327,20 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                     )}
                 </div>
                 <div className={styles["deck-container"]}>
-                    {jackSuit !== null && <p>Jack suit: {jackSuit}</p>}
+                    {jackSuit !== null && (
+                        <p
+                            className={styles["jack-suit"]}
+                            style={{
+                                color:
+                                    jackSuit === "hearts" ||
+                                    jackSuit === "diamonds"
+                                        ? "var(--color-card-red)"
+                                        : "var(--color-card-black)",
+                            }}
+                        >
+                            {getSuitSymbol(jackSuit)}
+                        </p>
+                    )}
                     <div className={styles["active-pile"]}>
                         {activePileTopCard === null ? (
                             <PlayingCard faceUp={false} />

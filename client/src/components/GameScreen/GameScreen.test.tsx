@@ -315,7 +315,7 @@ describe("GameScreen", () => {
             act(() => {
                 emitEvent("suit_declared", { suit: "diamonds" });
             });
-            screen.getByText("Jack suit: diamonds");
+            screen.getByText("♦");
         });
 
         test("bridge_declared should show an announcement", () => {
