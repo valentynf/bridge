@@ -85,7 +85,7 @@ describe("LobbyScreen", () => {
         );
         screen.getByRole("button", { name: "roomCode" }).click();
         expect(mockNavigator.clipboard.writeText).toHaveBeenCalledWith(
-            "roomCode"
+            "ROOMCODE"
         );
         expect(mockShowToast).toHaveBeenCalledWith({
             message: "Copied to clipboard!",

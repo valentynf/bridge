@@ -21,21 +21,25 @@ function LobbyScreen({ roomMembers, roomCode }: LobbyProps) {
     };
 
     const copyCodeClickHandler = () => {
-        navigator.clipboard.writeText(roomCode);
+        navigator.clipboard.writeText(roomCode.toUpperCase());
         showToast({ message: "Copied to clipboard!", level: "success" });
     };
 
     return (
         <div className={styles["lobby-root"]}>
-            <label className={styles["copy-label"]}>Copy room code</label>
-            <div className={styles["room-code"]}>
-                <button
-                    onClick={copyCodeClickHandler}
-                    className={styles["button-copy-code"]}
-                >
-                    {roomCode}
-                </button>
-            </div>
+            {roomCode !== "" && (
+                <>
+                    <label className={styles["copy-label"]}>
+                        Copy room code
+                    </label>
+                    <button
+                        onClick={copyCodeClickHandler}
+                        className={styles["button-copy-code"]}
+                    >
+                        {roomCode}
+                    </button>
+                </>
+            )}
             <div className={styles["room-members"]}>
                 {roomMembers.map(({ id, nickname, isReady }) => {
                     return (
@@ -43,7 +47,7 @@ function LobbyScreen({ roomMembers, roomCode }: LobbyProps) {
                             <div
                                 style={{
                                     backgroundColor: getColorFromString(id),
-                                    borderBottomColor: isReady
+                                    borderColor: isReady
                                         ? "var(--color-ready)"
                                         : "transparent",
                                 }}
