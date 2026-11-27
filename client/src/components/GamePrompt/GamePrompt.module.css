@@ -1,7 +1,6 @@
 .game-prompt-root {
     position: fixed;
-    width: 100vw;
-    height: 100vh;
+    inset: 0;
     background-color: rgba(0, 0, 0, 0.7);
     z-index: 100;
     display: flex;
@@ -11,21 +10,23 @@
 
 .prompt {
     background-color: var(--color-surface);
-    height: 320px;
-    width: 560px;
+    min-width: 400px;
+    padding: 32px 40px;
+    gap: 32px;
     border-radius: 8px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: space-around;
+    justify-content: center;
 }
 
 .prompt button {
     height: 64px;
-    min-width: 104px;
-    font-size: 48px;
+    white-space: nowrap;
     background-color: var(--color-card-white);
-    padding: 0 8px 0 8px;
+    border: none;
+    border-radius: 8px;
+    padding: 0 8px;
 }
 
 .prompt button:hover {
@@ -35,11 +36,28 @@
 
 .prompt h1 {
     color: var(--color-text);
-    font-size: 48px;
+    font-size: 36px;
+    margin: 0;
+    text-align: center;
 }
 
-.prompt > div {
+.button-row {
     display: flex;
-    flex-direction: row;
     gap: 16px;
+}
+
+.button-row button {
+    font-size: 24px;
+}
+
+.suit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 96px);
+    gap: 16px;
+}
+
+.suit-grid button {
+    width: 96px;
+    height: 96px;
+    font-size: 48px;
 }
