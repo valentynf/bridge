@@ -10,9 +10,9 @@
 
 .prompt {
     background-color: var(--color-surface);
-    min-width: 400px;
-    padding: 32px 40px;
-    gap: 32px;
+    min-width: 320px;
+    padding: 24px 32px;
+    gap: 20px;
     border-radius: 8px;
     display: flex;
     flex-direction: column;
@@ -21,12 +21,12 @@
 }
 
 .prompt button {
-    height: 64px;
+    height: 44px;
     white-space: nowrap;
     background-color: var(--color-card-white);
     border: none;
     border-radius: 8px;
-    padding: 0 8px;
+    padding: 0 16px;
 }
 
 .prompt button:hover {
@@ -36,7 +36,7 @@
 
 .prompt h1 {
     color: var(--color-text);
-    font-size: 36px;
+    font-size: 22px;
     margin: 0;
     text-align: center;
 }
@@ -47,17 +47,25 @@
 }
 
 .button-row button {
-    font-size: 24px;
+    font-size: 16px;
 }
 
 .suit-grid {
     display: grid;
-    grid-template-columns: repeat(2, 96px);
-    gap: 16px;
+    grid-template-columns: repeat(2, 64px);
+    gap: 12px;
 }
 
 .suit-grid button {
-    width: 96px;
-    height: 96px;
-    font-size: 48px;
+    width: 64px;
+    height: 64px;
+    font-size: 32px;
+}
+
+.button-confirm {
+    background-color: var(--color-ready);
+}
+
+.button-cancel {
+    background-color: var(--color-accent);
 }

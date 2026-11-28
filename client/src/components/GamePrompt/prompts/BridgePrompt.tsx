@@ -13,8 +13,18 @@ function BridgePrompt({
         <>
             <h1>Would you like to bridge?</h1>
             <div className={styles["button-row"]}>
-                <button onClick={onClickDeclareBridge}>Declare Bridge</button>
-                <button onClick={onClickSkipBridge}>Skip</button>
+                <button
+                    onClick={onClickDeclareBridge}
+                    className={styles["button-confirm"]}
+                >
+                    Declare Bridge
+                </button>
+                <button
+                    onClick={onClickSkipBridge}
+                    className={styles["button-cancel"]}
+                >
+                    Skip
+                </button>
             </div>
         </>
     );
