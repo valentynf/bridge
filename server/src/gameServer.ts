@@ -184,6 +184,34 @@ export class GameServer {
                     );
                     if (currentRoom.gameState.activePile[0].rank === "6")
                         currentRoom.gameState.isCoveringRequired = true;
+
+                    const faceUpEffects = countSpecialEffects(
+                        currentRoom.gameState.activePile
+                    );
+                    const affectedPlayerIndex =
+                        (dealerIndex + 1) %
+                        currentRoom.gameState.players.length;
+                    if (faceUpEffects.length > 0) {
+                        const {
+                            updatedDrawPile,
+                            updatedHand,
+                            updatedActivePile,
+                            skipTurn,
+                        } = applyPendingEffects(
+                            currentRoom.gameState.drawPile,
+                            currentRoom.gameState.activePile,
+                            currentRoom.gameState.players[affectedPlayerIndex]
+                                .hand,
+                            faceUpEffects
+                        );
+                        currentRoom.gameState.drawPile = updatedDrawPile;
+                        currentRoom.gameState.activePile = updatedActivePile;
+                        currentRoom.gameState.players[
+                            affectedPlayerIndex
+                        ].hand = updatedHand;
+                        if (skipTurn)
+                            currentRoom.gameState.shouldSkipNextPlayer = true;
+                    }
                     currentRoom.status = "in_progress";
                     const { players, activePile, drawPile } =
                         currentRoom.gameState;
@@ -208,6 +236,12 @@ export class GameServer {
                             players: roundPlayers,
                         });
                     });
+
+                    if (faceUpEffects.length > 0)
+                        this.io.to(currentRoomCode).emit("effects_applied", {
+                            specialEffects: faceUpEffects,
+                            affectedPlayerIndex,
+                        });
                 }
             });
             socket.on("play_cards", ({ cardsToPlay }) => {
@@ -304,9 +338,7 @@ export class GameServer {
                         socket.emit("set_jack_suit");
                         return;
                     }
-                    const specialEffects = countSpecialEffects(
-                        gameState.activePile
-                    );
+                    const specialEffects = countSpecialEffects(cardsToPlay);
                     if (specialEffects.length > 0) {
                         const affectedPlayerIndex =
                             (currentPlayerIndex + 1) % players.length;
@@ -358,6 +390,7 @@ export class GameServer {
                         });
                     }
 
+                    if (gameState.isCoveringRequired) return;
                     if (gameState.shouldSkipNextPlayer) {
                         gameState.currentPlayerIndex =
                             (currentPlayerIndex + 2) % players.length;
