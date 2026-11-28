@@ -59,7 +59,7 @@ cd client && npm test
 
 ## Deployment
 
-Client on Netlify, server on Render (Docker), database on Neon.
+Client on Netlify, server on Railway (Docker), database on Neon.
 
 ## Status
 
