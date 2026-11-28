@@ -91,24 +91,20 @@ describe("GameScreen", () => {
         });
 
         test("Should render three enabled buttons if players turn", () => {
+            expect(screen.getByRole("button", { name: "Play" })).toBeEnabled();
+            expect(screen.getByRole("button", { name: "Draw" })).toBeEnabled();
             expect(
-                screen.getByRole("button", { name: "Play cards" })
-            ).toBeEnabled();
-            expect(
-                screen.getByRole("button", { name: "Draw card" })
-            ).toBeEnabled();
-            expect(
-                screen.getByRole("button", { name: "End turn" })
+                screen.getByRole("button", { name: "End Turn" })
             ).toBeEnabled();
         });
 
         test("Draw card button should emit draw_card", () => {
-            screen.getByRole("button", { name: "Draw card" }).click();
+            screen.getByRole("button", { name: "Draw" }).click();
             expect(mockSocket.emit).toHaveBeenCalledWith("draw_card");
         });
 
         test("End turn button should emit end_turn", () => {
-            screen.getByRole("button", { name: "End turn" }).click();
+            screen.getByRole("button", { name: "End Turn" }).click();
             expect(mockSocket.emit).toHaveBeenCalledWith("end_turn");
         });
 
@@ -116,14 +112,10 @@ describe("GameScreen", () => {
             act(() => {
                 emitEvent("turn_started", { currentPlayerIndex: 1 });
             });
+            expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+            expect(screen.getByRole("button", { name: "Draw" })).toBeDisabled();
             expect(
-                screen.getByRole("button", { name: "Play cards" })
-            ).toBeDisabled();
-            expect(
-                screen.getByRole("button", { name: "Draw card" })
-            ).toBeDisabled();
-            expect(
-                screen.getByRole("button", { name: "End turn" })
+                screen.getByRole("button", { name: "End Turn" })
             ).toBeDisabled();
         });
 
@@ -195,7 +187,7 @@ describe("GameScreen", () => {
                 '[class*="card-wrapper"]'
             )!;
             act(() => cardWrapper.click());
-            screen.getByText("Play cards").click();
+            screen.getByText("Play").click();
             expect(mockSocket.emit).toHaveBeenCalledWith("play_cards", {
                 cardsToPlay: [{ rank: "7", suit: "hearts" }],
             });
@@ -209,7 +201,7 @@ describe("GameScreen", () => {
                 '[class*="card-wrapper"]'
             )!;
             act(() => cardWrapper.click());
-            act(() => screen.getByText("Play cards").click());
+            act(() => screen.getByText("Play").click());
             expect(
                 handContainer.querySelectorAll('[class*="selected-card"]')
                     .length
@@ -435,14 +427,10 @@ describe("GameScreen", () => {
         });
 
         test("Should render three disabled buttons if not players turn", () => {
+            expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+            expect(screen.getByRole("button", { name: "Draw" })).toBeDisabled();
             expect(
-                screen.getByRole("button", { name: "Play cards" })
-            ).toBeDisabled();
-            expect(
-                screen.getByRole("button", { name: "Draw card" })
-            ).toBeDisabled();
-            expect(
-                screen.getByRole("button", { name: "End turn" })
+                screen.getByRole("button", { name: "End Turn" })
             ).toBeDisabled();
         });
 

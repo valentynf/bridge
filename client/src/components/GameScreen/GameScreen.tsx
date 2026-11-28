@@ -399,21 +399,21 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                         disabled={currentPlayerIndex !== myIndex}
                         onClick={handlePlayCardsClick}
                     >
-                        Play cards
+                        Play
                     </button>
                     <button
                         className={styles["button-draw-card"]}
                         disabled={currentPlayerIndex !== myIndex}
                         onClick={handleDrawCardClick}
                     >
-                        Draw card
+                        Draw
                     </button>
                     <button
                         className={styles["button-end-turn"]}
                         disabled={currentPlayerIndex !== myIndex}
                         onClick={handleEndTurnClick}
                     >
-                        End turn
+                        End Turn
                     </button>
                 </div>
             </div>
