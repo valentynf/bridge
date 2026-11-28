@@ -372,7 +372,13 @@ export class GameServer {
                         currentPlayerIndex: gameState.currentPlayerIndex,
                     });
                 } else {
-                    if (hasActedThisTurn && !isCoveringRequired) {
+                    if (
+                        hasActedThisTurn &&
+                        !isCoveringRequired &&
+                        !cardsToPlay.every(
+                            (card) => card.rank === activePile[0].rank
+                        )
+                    ) {
                         socket.emit("error", {
                             error: "You have already acted during this turn",
                         });

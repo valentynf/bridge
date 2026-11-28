@@ -1128,6 +1128,91 @@ describe("registerSocketEvents", () => {
                 return turnStartedPromise;
             });
         });
+        describe("Same rank sequential plays", () => {
+            beforeEach(
+                () =>
+                    new Promise<void>((resolve) => {
+                        let roomCode: string;
+                        clientSockets[0].once(
+                            "room_created",
+                            (payload) => (roomCode = payload.roomCode)
+                        );
+                        clientSockets[0].once("room_joined", () => {
+                            clientSockets[1].emit("join_room", { roomCode });
+                        });
+                        clientSockets[1].once("room_joined", () => {
+                            predictableDeck = reverseDealCards([
+                                [
+                                    { rank: "K", suit: "clubs" },
+                                    { rank: "Q", suit: "clubs" },
+                                    { rank: "9", suit: "spades" },
+                                    { rank: "8", suit: "spades" },
+                                    { rank: "10", suit: "spades" },
+                                ],
+                                [
+                                    { rank: "10", suit: "diamonds" },
+                                    { rank: "10", suit: "hearts" },
+                                    { rank: "9", suit: "diamonds" },
+                                    { rank: "K", suit: "hearts" },
+                                    { rank: "Q", suit: "hearts" },
+                                ],
+                            ]);
+                            mathRandomSpy.mockReturnValue(0.1);
+                            clientSockets[0].emit("player_ready");
+                            clientSockets[1].emit("player_ready");
+                        });
+                        clientSockets[0].once("round_started", (payload) => {
+                            dealerIndex = payload.dealerIndex;
+                            clientSockets[dealerIndex].emit("play_cards", {
+                                cardsToPlay: [],
+                            });
+                            clientSockets[0].once(
+                                "turn_started",
+                                ({ currentPlayerIndex: newIndex }) => {
+                                    currentPlayerIndex = newIndex;
+                                    resolve();
+                                }
+                            );
+                        });
+
+                        clientSockets[0].emit("create_room");
+                    })
+            );
+
+            test("Should allow playing a second card of the same rank during the same turn", async () => {
+                await new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("cards_played", res);
+                    clientSockets[currentPlayerIndex].emit("play_cards", {
+                        cardsToPlay: [{ rank: "10", suit: "diamonds" }],
+                    });
+                });
+
+                const secondPlayPromise = new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("cards_played", res);
+                });
+                clientSockets[currentPlayerIndex].emit("play_cards", {
+                    cardsToPlay: [{ rank: "10", suit: "hearts" }],
+                });
+                return secondPlayPromise;
+            });
+
+            test("Should emit error when playing a different rank during the same turn", async () => {
+                await new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("cards_played", res);
+                    clientSockets[currentPlayerIndex].emit("play_cards", {
+                        cardsToPlay: [{ rank: "10", suit: "diamonds" }],
+                    });
+                });
+
+                const errorPromise = new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("error", res);
+                });
+                clientSockets[currentPlayerIndex].emit("play_cards", {
+                    cardsToPlay: [{ rank: "9", suit: "diamonds" }],
+                });
+                return errorPromise;
+            });
+        });
 
         describe("Special usual turns", () => {
             beforeEach(
