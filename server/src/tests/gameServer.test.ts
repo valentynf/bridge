@@ -451,9 +451,7 @@ describe("registerSocketEvents", () => {
                     );
                 });
 
-                clientSockets[dealerIndex].emit("play_cards", {
-                    cardsToPlay: [],
-                });
+                clientSockets[dealerIndex].emit("end_turn");
 
                 return turnStartedPromise;
             });
@@ -474,7 +472,7 @@ describe("registerSocketEvents", () => {
 
                 return turnStartedPromise;
             });
-            test("Should advance turn when dealer plays same rank card", () => {
+            test("Should advance turn when dealer plays same rank card", async () => {
                 const playedCard: Card = { rank: "10", suit: "hearts" };
                 const turnStartedPromise = new Promise((res) => {
                     clientSockets[2].on(
@@ -522,12 +520,15 @@ describe("registerSocketEvents", () => {
                     cardsToPlay: [playedCard],
                 });
 
-                return Promise.all([
-                    turnStartedPromise,
+                await Promise.all([
                     cardsPlayedPromise,
                     handUpdatedPromise,
                     noHandUpdatePromise,
                 ]);
+
+                clientSockets[dealerIndex].emit("end_turn");
+
+                return turnStartedPromise;
             });
             test("Should advance turn when dealer plays same rank cards", () => {
                 const playedCards: Card[] = [
@@ -620,13 +621,17 @@ describe("registerSocketEvents", () => {
                     );
                 });
 
-                clientSockets[dealerIndex].emit("play_cards", {
-                    cardsToPlay: [],
-                });
+                clientSockets[dealerIndex].emit("end_turn");
 
                 return turnStartedPromise;
             });
             test("Should skip next player turn, draw two cards, 8", async () => {
+                const twoCardsReceivedPromise = new Promise<void>((res) => {
+                    clientSockets[1].once("round_started", ({ hand }) => {
+                        expect(hand.length).toBe(START_HAND_SIZE + 2);
+                        res();
+                    });
+                });
                 await new Promise<void>((resolve) => {
                     let roomCode: string;
                     clientSockets[0].once(
@@ -687,21 +692,7 @@ describe("registerSocketEvents", () => {
                     );
                 });
 
-                const twoCardsReceivedPromise = new Promise((res) => {
-                    clientSockets[(dealerIndex + 1) % MAX_ROOM_SIZE].on(
-                        "hand_update",
-                        ({ updatedHand }) => {
-                            expect(updatedHand.length).toBe(
-                                START_HAND_SIZE + 2
-                            );
-                            res(undefined);
-                        }
-                    );
-                });
-
-                clientSockets[dealerIndex].emit("play_cards", {
-                    cardsToPlay: [],
-                });
+                clientSockets[dealerIndex].emit("end_turn");
 
                 return Promise.all([
                     turnStartedPromise,
@@ -785,10 +776,11 @@ describe("registerSocketEvents", () => {
                     cardsToPlay: [{ rank: "7", suit: "diamonds" }],
                 });
 
-                return Promise.all([
-                    turnStartedPromise,
-                    twoCardsReceivedPromise,
-                ]);
+                await twoCardsReceivedPromise;
+
+                clientSockets[dealerIndex].emit("end_turn");
+
+                return turnStartedPromise;
             });
         });
 
@@ -843,9 +835,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1128,6 +1118,89 @@ describe("registerSocketEvents", () => {
                 return turnStartedPromise;
             });
         });
+        describe("Same rank sequential plays", () => {
+            beforeEach(
+                () =>
+                    new Promise<void>((resolve) => {
+                        let roomCode: string;
+                        clientSockets[0].once(
+                            "room_created",
+                            (payload) => (roomCode = payload.roomCode)
+                        );
+                        clientSockets[0].once("room_joined", () => {
+                            clientSockets[1].emit("join_room", { roomCode });
+                        });
+                        clientSockets[1].once("room_joined", () => {
+                            predictableDeck = reverseDealCards([
+                                [
+                                    { rank: "K", suit: "clubs" },
+                                    { rank: "Q", suit: "clubs" },
+                                    { rank: "9", suit: "spades" },
+                                    { rank: "8", suit: "spades" },
+                                    { rank: "10", suit: "spades" },
+                                ],
+                                [
+                                    { rank: "10", suit: "diamonds" },
+                                    { rank: "10", suit: "hearts" },
+                                    { rank: "9", suit: "diamonds" },
+                                    { rank: "K", suit: "hearts" },
+                                    { rank: "Q", suit: "hearts" },
+                                ],
+                            ]);
+                            mathRandomSpy.mockReturnValue(0.1);
+                            clientSockets[0].emit("player_ready");
+                            clientSockets[1].emit("player_ready");
+                        });
+                        clientSockets[0].once("round_started", (payload) => {
+                            dealerIndex = payload.dealerIndex;
+                            clientSockets[dealerIndex].emit("end_turn");
+                            clientSockets[0].once(
+                                "turn_started",
+                                ({ currentPlayerIndex: newIndex }) => {
+                                    currentPlayerIndex = newIndex;
+                                    resolve();
+                                }
+                            );
+                        });
+
+                        clientSockets[0].emit("create_room");
+                    })
+            );
+
+            test("Should allow playing a second card of the same rank during the same turn", async () => {
+                await new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("cards_played", res);
+                    clientSockets[currentPlayerIndex].emit("play_cards", {
+                        cardsToPlay: [{ rank: "10", suit: "diamonds" }],
+                    });
+                });
+
+                const secondPlayPromise = new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("cards_played", res);
+                });
+                clientSockets[currentPlayerIndex].emit("play_cards", {
+                    cardsToPlay: [{ rank: "10", suit: "hearts" }],
+                });
+                return secondPlayPromise;
+            });
+
+            test("Should emit error when playing a different rank during the same turn", async () => {
+                await new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("cards_played", res);
+                    clientSockets[currentPlayerIndex].emit("play_cards", {
+                        cardsToPlay: [{ rank: "10", suit: "diamonds" }],
+                    });
+                });
+
+                const errorPromise = new Promise((res) => {
+                    clientSockets[currentPlayerIndex].once("error", res);
+                });
+                clientSockets[currentPlayerIndex].emit("play_cards", {
+                    cardsToPlay: [{ rank: "9", suit: "diamonds" }],
+                });
+                return errorPromise;
+            });
+        });
 
         describe("Special usual turns", () => {
             beforeEach(
@@ -1192,9 +1265,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1457,9 +1528,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1487,16 +1556,16 @@ describe("registerSocketEvents", () => {
                 });
                 return cardsPlayedPromise;
             });
-            test("Should emit error if six played without existing cover", async () => {
-                const errorReceivedPromise = new Promise((res) => {
-                    clientSockets[currentPlayerIndex].on("error", () => {
+            test("Should allow playing a six alone while holding a cover", async () => {
+                const cardsPlayedPromise = new Promise((res) => {
+                    clientSockets[currentPlayerIndex].on("cards_played", () => {
                         res(undefined);
                     });
                 });
                 clientSockets[currentPlayerIndex].emit("play_cards", {
                     cardsToPlay: [{ rank: "6", suit: "hearts" }],
                 });
-                return errorReceivedPromise;
+                return cardsPlayedPromise;
             });
         });
 
@@ -1763,9 +1832,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[1].once("turn_started", () => {
                         resolve();
                     });
@@ -1847,9 +1914,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -1931,9 +1996,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2013,9 +2076,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2129,9 +2190,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -2397,6 +2456,97 @@ describe("registerSocketEvents", () => {
 
             return sixCoveredPromise;
         });
+        test("Dealer turn: Should not end turn when a second six is played", async () => {
+            await new Promise<void>((resolve) => {
+                let roomCode: string;
+                clientSockets[0].once(
+                    "room_created",
+                    (payload) => (roomCode = payload.roomCode)
+                );
+                clientSockets[0].once("room_joined", () => {
+                    clientSockets[1].emit("join_room", {
+                        roomCode,
+                    });
+                });
+                clientSockets[1].once("room_joined", () => {
+                    clientSockets[2].emit("join_room", {
+                        roomCode,
+                    });
+                });
+                clientSockets[2].once("room_joined", () => {
+                    clientSockets[3].emit("join_room", {
+                        roomCode,
+                    });
+                });
+                clientSockets[3].once("room_joined", () => {
+                    predictableDeck = reverseDealCards([
+                        [
+                            { rank: "6", suit: "spades" },
+                            { rank: "7", suit: "spades" },
+                            { rank: "10", suit: "clubs" },
+                            { rank: "Q", suit: "clubs" },
+                            { rank: "6", suit: "hearts" },
+                        ],
+                        [],
+                        [],
+                        [],
+                    ]);
+                    mathRandomSpy.mockReturnValue(0.1); //this makes dealerIndex 0 for testing purposes
+                    clientSockets[0].emit("player_ready");
+                    clientSockets[1].emit("player_ready");
+                    clientSockets[2].emit("player_ready");
+                    clientSockets[3].emit("player_ready");
+                });
+                clientSockets[0].once("round_started", (payload) => {
+                    dealerIndex = payload.dealerIndex;
+                    resolve();
+                });
+
+                clientSockets[0].emit("create_room");
+            });
+
+            const failOnTurnStarted = () => {
+                expect.fail();
+            };
+            const turnStartedNotReceived = new Promise((res) => {
+                clientSockets[dealerIndex].once(
+                    "turn_started",
+                    failOnTurnStarted
+                );
+                setTimeout(() => {
+                    res(undefined);
+                }, 50);
+            });
+
+            clientSockets[dealerIndex].emit("play_cards", {
+                cardsToPlay: [{ rank: "6", suit: "spades" }],
+            });
+
+            await turnStartedNotReceived;
+            clientSockets[dealerIndex].off("turn_started", failOnTurnStarted);
+
+            const turnStartedPromise = new Promise((res) => {
+                clientSockets[dealerIndex].once("turn_started", () => {
+                    res(undefined);
+                });
+            });
+
+            const coverPlayedPromise = new Promise((res) => {
+                clientSockets[dealerIndex].once("cards_played", () => {
+                    res(undefined);
+                });
+            });
+
+            clientSockets[dealerIndex].emit("play_cards", {
+                cardsToPlay: [{ rank: "7", suit: "spades" }],
+            });
+
+            await coverPlayedPromise;
+
+            clientSockets[dealerIndex].emit("end_turn");
+
+            return turnStartedPromise;
+        });
 
         test("Should end round", async () => {
             await new Promise<void>((resolve) => {
@@ -2447,9 +2597,7 @@ describe("registerSocketEvents", () => {
                         ];
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2525,9 +2673,7 @@ describe("registerSocketEvents", () => {
                         ];
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2605,9 +2751,7 @@ describe("registerSocketEvents", () => {
                         ];
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2694,9 +2838,7 @@ describe("registerSocketEvents", () => {
                                 resolve();
                             }
                         );
-                        clientSockets[dealerIndex].emit("play_cards", {
-                            cardsToPlay: [],
-                        });
+                        clientSockets[dealerIndex].emit("end_turn");
                     });
                     predictableDeck = reverseDealCards([
                         [
@@ -2790,9 +2932,7 @@ describe("registerSocketEvents", () => {
                             currentRoom.gameState.players[0].score = 100;
                         }
                         dealerIndex = payload.dealerIndex;
-                        clientSockets[dealerIndex].emit("play_cards", {
-                            cardsToPlay: [],
-                        });
+                        clientSockets[dealerIndex].emit("end_turn");
                         clientSockets[2].once(
                             "turn_started",
                             ({ currentPlayerIndex: newIndex }) => {
@@ -2883,9 +3023,7 @@ describe("registerSocketEvents", () => {
                         currentRoom.gameState.players[0].score = 100;
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[1].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2970,9 +3108,7 @@ describe("registerSocketEvents", () => {
                     });
                     clientSockets[0].once("round_started", (payload) => {
                         dealerIndex = payload.dealerIndex;
-                        clientSockets[dealerIndex].emit("play_cards", {
-                            cardsToPlay: [],
-                        });
+                        clientSockets[dealerIndex].emit("end_turn");
                         clientSockets[2].on(
                             "turn_started",
                             ({ currentPlayerIndex: newIndex }) => {
@@ -3083,9 +3219,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -3157,9 +3291,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {

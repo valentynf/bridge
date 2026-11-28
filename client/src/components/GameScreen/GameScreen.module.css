@@ -6,45 +6,67 @@
 }
 
 .gamescreen-top {
-    width: 100vw;
-    height: 33vh;
+    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
 .gamescreen-center {
-    width: 100vw;
-    height: 34vh;
+    flex: 1;
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 12vw;
+    gap: 24px;
+    padding: 0 24px;
+}
+
+.opponent-container-top {
+    display: flex;
+    justify-content: center;
 }
 
 .opponent-container-left,
-.opponent-container-right,
-.opponent-container-top {
-    height: 320px;
-    width: 360px;
+.opponent-container-right {
+    flex: 1;
+    display: flex;
+}
+
+.opponent-container-left {
+    justify-content: flex-start;
+}
+
+.opponent-container-right {
+    justify-content: flex-end;
 }
 
 .deck-container {
-    height: 30vh;
-    width: 25%;
+    position: relative;
+    padding: 24px;
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 64px;
+    gap: 24px;
     background-color: var(--color-surface);
     border-radius: 8px;
 }
 
+.jack-suit {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    margin: 0;
+    padding: 2px 10px;
+    font-size: 20px;
+    line-height: 1.2;
+    background-color: var(--color-card-white);
+    border-radius: 4px;
+}
+
 .gamescreen-bottom {
-    width: 100vw;
-    height: 33vh;
+    flex: 1;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -53,8 +75,7 @@
 }
 
 .game-actions {
-    height: 280px;
-    width: 25%;
+    padding: 16px;
     background-color: var(--color-surface);
     display: flex;
     align-items: center;
@@ -67,9 +88,9 @@
 .button-play-cards,
 .button-draw-card,
 .button-end-turn {
-    height: 75px;
-    width: 260px;
-    font-size: 36px;
+    height: 44px;
+    width: 120px;
+    font-size: 18px;
     border-radius: 8px;
     border: none;
 }
@@ -102,26 +123,26 @@
 
 .draw-pile-large {
     box-shadow:
+        4px -4px 0 var(--color-card-white),
+        4px -4px 0 2px rgba(0, 0, 0, 0.4),
         8px -8px 0 var(--color-card-white),
         8px -8px 0 2px rgba(0, 0, 0, 0.4),
-        16px -16px 0 var(--color-card-white),
-        16px -16px 0 2px rgba(0, 0, 0, 0.4),
-        24px -24px 0 var(--color-card-white),
-        24px -24px 0 2px rgba(0, 0, 0, 0.4);
+        12px -12px 0 var(--color-card-white),
+        12px -12px 0 2px rgba(0, 0, 0, 0.4);
 }
 
 .draw-pile-medium {
     box-shadow:
+        4px -4px 0 var(--color-card-white),
+        4px -4px 0 2px rgba(0, 0, 0, 0.4),
         8px -8px 0 var(--color-card-white),
-        8px -8px 0 2px rgba(0, 0, 0, 0.4),
-        16px -16px 0 var(--color-card-white),
-        16px -16px 0 2px rgba(0, 0, 0, 0.4);
+        8px -8px 0 2px rgba(0, 0, 0, 0.4);
 }
 
 .draw-pile-small {
     box-shadow:
-        8px -8px 0 var(--color-card-white),
-        8px -8px 0 2px rgba(0, 0, 0, 0.4);
+        4px -4px 0 var(--color-card-white),
+        4px -4px 0 2px rgba(0, 0, 0, 0.4);
 }
 
 .player-dealer {
@@ -131,9 +152,9 @@
 .player-dealer::after {
     content: "D";
     position: absolute;
-    font-size: 36px;
+    font-size: 20px;
     font-weight: bold;
     color: var(--color-text);
-    top: 8px;
-    right: 18px;
+    top: 4px;
+    right: 8px;
 }

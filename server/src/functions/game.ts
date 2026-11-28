@@ -91,7 +91,8 @@ export const playCards = (
     cardsToPlay: Card[],
     activePile: Card[],
     drawPile: Card[],
-    jackSuit: CardSuit
+    jackSuit: CardSuit,
+    isRankOnlyPlay: boolean = false
 ):
     | {
           updatedHand: Card[];
@@ -117,15 +118,16 @@ export const playCards = (
     )
         return undefined;
 
-    if (cardsToPlay.every((card) => card.rank === "6")) {
-        const topSixCard = cardsToPlay[0];
-        const canCoverSix = playersHand.some(
-            (card) =>
-                card.rank === "J" ||
-                (card.rank !== "6" && card.suit === topSixCard.suit)
-        );
+    if (
+        isRankOnlyPlay &&
+        !cardsToPlay.every((card) => card.rank === activePileTopCard.rank)
+    )
+        return undefined;
 
-        if (canCoverSix) return undefined;
+    if (cardsToPlay.every((card) => card.rank === "6")) {
+        const bottomSix = cardsToPlay[cardsToPlay.length - 1];
+        if (!checkCanPlay(activePileTopCard, [bottomSix], jackSuit))
+            return undefined;
 
         updatedHand = updatedHand.filter(
             (card) =>
@@ -290,34 +292,6 @@ export const countSpecialEffects = (cards: Card[]): SpecialEffect[] => {
         pendingEffects.push("SKIP_TURN");
     }
     return pendingEffects;
-};
-
-export const dealerOpeningPlay = (
-    playersHand: Card[],
-    cardsToPlay: Card[],
-    topActivePileCard: Card
-): { updatedHand: Card[]; updatedActivePile: Card[] } | undefined => {
-    let updatedHand: Card[] = [...playersHand];
-    const updatedActivePile: Card[] = [topActivePileCard];
-
-    if (cardsToPlay.length === 0) return { updatedActivePile, updatedHand };
-
-    if (
-        !cardsToPlay.every((card) =>
-            playersHand.some((cardOnHand) => areSameCards(card, cardOnHand))
-        )
-    )
-        return undefined;
-
-    if (!cardsToPlay.every((card) => card.rank === topActivePileCard.rank))
-        return undefined;
-
-    updatedHand = updatedHand.filter(
-        (card) =>
-            !cardsToPlay.some((playedCard) => areSameCards(card, playedCard))
-    );
-    updatedActivePile.unshift(...cardsToPlay);
-    return { updatedActivePile, updatedHand };
 };
 
 export const generateInitialState = (

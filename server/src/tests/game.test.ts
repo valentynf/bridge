@@ -4,7 +4,6 @@ import {
     checkCanPlay,
     countPoints,
     countSpecialEffects,
-    dealerOpeningPlay,
     generateInitialState,
     playCards,
 } from "../functions/game.js";
@@ -426,6 +425,66 @@ describe("playCards", () => {
         const { needsCover } = updatedData;
         expect(needsCover).toBe(true);
     });
+    test("Should allow playing a second 6 while covering is required", () => {
+        const activePileTopSix: Card[] = [
+            { rank: "6", suit: "spades" },
+            ...defaultActivePile,
+        ];
+        const hand: Card[] = [
+            { rank: "6", suit: "hearts" },
+            { rank: "K", suit: "hearts" },
+        ];
+        const updatedData = playCards(
+            hand,
+            [{ rank: "6", suit: "hearts" }],
+            activePileTopSix,
+            defaultDrawPile,
+            defaultJackSuit
+        );
+        if (!updatedData) {
+            expect.fail();
+        }
+        expect(updatedData.needsCover).toBe(true);
+        expect(updatedData.updatedHand).toEqual([
+            { rank: "K", suit: "hearts" },
+        ]);
+    });
+    test("Should return undefined, 6 does not match the active pile top card", () => {
+        const hand: Card[] = [{ rank: "6", suit: "hearts" }];
+        const updatedData = playCards(
+            hand,
+            [{ rank: "6", suit: "hearts" }],
+            defaultActivePile,
+            defaultDrawPile,
+            defaultJackSuit
+        );
+        expect(updatedData).toEqual(undefined);
+    });
+    test("Should return updated data, multiple 6s, bottom 6 matches by suit", () => {
+        const hand: Card[] = [
+            { rank: "6", suit: "diamonds" },
+            { rank: "6", suit: "spades" },
+        ];
+        const cardsToPlay: Card[] = [
+            { rank: "6", suit: "diamonds" },
+            { rank: "6", suit: "spades" },
+        ];
+        const updatedData = playCards(
+            hand,
+            cardsToPlay,
+            defaultActivePile,
+            defaultDrawPile,
+            defaultJackSuit
+        );
+        if (!updatedData) {
+            expect.fail();
+        }
+        expect(updatedData.needsCover).toBe(true);
+        expect(updatedData.updatedActivePile[0]).toEqual({
+            rank: "6",
+            suit: "diamonds",
+        });
+    });
     test("Should return same data, empty hand", () => {
         const cardsToPlay: Card[] = [];
         const dataAfterTurn = playCards(
@@ -704,6 +763,45 @@ describe("playCards", () => {
             "SKIP_TURN",
         ]);
     });
+    test("Should return updated data, rank only play, same rank cards", () => {
+        const hand: Card[] = [
+            { rank: "9", suit: "hearts" },
+            { rank: "9", suit: "spades" },
+            { rank: "K", suit: "clubs" },
+        ];
+        const cardsToPlay: Card[] = [
+            { rank: "9", suit: "hearts" },
+            { rank: "9", suit: "spades" },
+        ];
+        const updatedData = playCards(
+            hand,
+            cardsToPlay,
+            [{ rank: "9", suit: "clubs" }],
+            defaultDrawPile,
+            defaultJackSuit,
+            true
+        );
+        expect(updatedData?.updatedActivePile).toEqual([
+            { rank: "9", suit: "hearts" },
+            { rank: "9", suit: "spades" },
+            { rank: "9", suit: "clubs" },
+        ]);
+        expect(updatedData?.updatedHand).toEqual([
+            { rank: "K", suit: "clubs" },
+        ]);
+    });
+    test("Should return undefined, rank only play, matches by suit only", () => {
+        const hand: Card[] = [{ rank: "K", suit: "clubs" }];
+        const updatedData = playCards(
+            hand,
+            [{ rank: "K", suit: "clubs" }],
+            [{ rank: "9", suit: "clubs" }],
+            defaultDrawPile,
+            defaultJackSuit,
+            true
+        );
+        expect(updatedData).toEqual(undefined);
+    });
 });
 
 describe("countPoints", () => {
@@ -850,67 +948,6 @@ describe("countSpecialEffects", () => {
         ];
         const effects: SpecialEffect[] = countSpecialEffects(cards);
         expect(effects).toEqual([]);
-    });
-});
-
-describe("dealerOpeningPlay", () => {
-    const defaultHand: Card[] = [
-        { rank: "9", suit: "hearts" },
-        { rank: "9", suit: "spades" },
-        { rank: "K", suit: "clubs" },
-        { rank: "8", suit: "clubs" },
-    ];
-    const defaultCardsToPlay: Card[] = [
-        { rank: "9", suit: "hearts" },
-        { rank: "9", suit: "spades" },
-    ];
-    const defaultTopActivePileCard: Card = { rank: "9", suit: "clubs" };
-    test("Should return updated data, playing same rank cards", () => {
-        const data = dealerOpeningPlay(
-            defaultHand,
-            defaultCardsToPlay,
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual({
-            updatedActivePile: [
-                { rank: "9", suit: "hearts" },
-                { rank: "9", suit: "spades" },
-                { rank: "9", suit: "clubs" },
-            ],
-            updatedHand: [
-                { rank: "K", suit: "clubs" },
-                { rank: "8", suit: "clubs" },
-            ],
-        });
-    });
-    test("Should return same active pile, no cards played", () => {
-        const data = dealerOpeningPlay(
-            defaultHand,
-            [],
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual({
-            updatedActivePile: [defaultTopActivePileCard],
-            updatedHand: defaultHand,
-        });
-    });
-    test("Should return undefined, doesn't match by rank", () => {
-        const differentRankCard: Card = { rank: "K", suit: "clubs" };
-        const data = dealerOpeningPlay(
-            defaultHand,
-            [differentRankCard],
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual(undefined);
-    });
-    test("Should return undefined, playing card not on hand", () => {
-        const cardNotOnHand: Card = { rank: "Q", suit: "clubs" };
-        const data = dealerOpeningPlay(
-            defaultHand,
-            [cardNotOnHand],
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual(undefined);
     });
 });
 

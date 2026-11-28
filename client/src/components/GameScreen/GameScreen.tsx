@@ -51,12 +51,22 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
     const [cardsToPlay, setCardsToPlay] = useState<Card[]>([]);
     const [activePrompt, setActivePrompt] = useState<PromptType>(null);
     const [jackSuit, setJackSuit] = useState<CardSuit | null>(null);
-    const [announcement, setAnnouncement] = useState<string | null>(null);
+    const [announcements, setAnnouncements] = useState<
+        { id: number; text: string }[]
+    >([]);
     const [drawPileSize, setDrawPileSize] = useState<DrawPileSize>(
         initialRoundData.drawPileSize
     );
     const [roundEndData, setRoundEndData] = useState<RoundEndData | null>(null);
     const socket = useSocket();
+
+    const showAnnouncement = (text: string) => {
+        const id = Date.now();
+        setAnnouncements((prev) => [...prev, { id, text }]);
+        setTimeout(() => {
+            setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+        }, 2600);
+    };
     const myIndex = players.findIndex((player) => player.id === currentUser.id);
     const seatMap = {
         left: (myIndex + 1) % players.length,
@@ -104,11 +114,11 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 (p) => p.id === data.playerId
             );
             if (!player) return;
-            const cardsText = data.cardsPlayed
+            const cardsText = [...data.cardsPlayed]
+                .reverse()
                 .map((c) => `${c.rank}${getSuitSymbol(c.suit)}`)
                 .join(" ");
-            setAnnouncement(`${player.nickname} played: ${cardsText}`);
-            setTimeout(() => setAnnouncement(null), 2000);
+            showAnnouncement(`${player.nickname} played: ${cardsText}`);
         });
         socket.on("card_drawn", (data) => {
             setPlayers((prev) =>
@@ -143,17 +153,11 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             setJackSuit(suit);
         });
         socket.on("bridge_declared", () => {
-            setAnnouncement(`Bridge declared!`);
-            setTimeout(() => {
-                setAnnouncement(null);
-            }, 2000);
+            showAnnouncement(`Bridge declared!`);
         });
         socket.on("score_reset", ({ playerIndex }) => {
             const name = playersRef.current[playerIndex].nickname;
-            setAnnouncement(`${name} score got reset!`);
-            setTimeout(() => {
-                setAnnouncement(null);
-            }, 2000);
+            showAnnouncement(`${name} score got reset!`);
         });
         socket.on("error", ({ error }) => {
             showToast({ level: "error", message: error });
@@ -161,7 +165,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         socket.on(
             "pile_reshuffled",
             ({ drawPileSize, reshuffleMultiplier }) => {
-                setAnnouncement(
+                showAnnouncement(
                     `Draw pile reshuffled - X${reshuffleMultiplier}`
                 );
                 setDrawPileSize(drawPileSize);
@@ -248,7 +252,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                     {...roundEndData}
                 />
             )}
-            {announcement !== null && <GameAnnouncement text={announcement} />}
+            <GameAnnouncement announcements={announcements} />
             {activePrompt === "bridge" && (
                 <GamePrompt>
                     <BridgePrompt
@@ -326,7 +330,20 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                     )}
                 </div>
                 <div className={styles["deck-container"]}>
-                    {jackSuit !== null && <p>Jack suit: {jackSuit}</p>}
+                    {jackSuit !== null && (
+                        <p
+                            className={styles["jack-suit"]}
+                            style={{
+                                color:
+                                    jackSuit === "hearts" ||
+                                    jackSuit === "diamonds"
+                                        ? "var(--color-card-red)"
+                                        : "var(--color-card-black)",
+                            }}
+                        >
+                            {getSuitSymbol(jackSuit)}
+                        </p>
+                    )}
                     <div className={styles["active-pile"]}>
                         {activePileTopCard === null ? (
                             <PlayingCard faceUp={false} />
@@ -385,21 +402,21 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                         disabled={currentPlayerIndex !== myIndex}
                         onClick={handlePlayCardsClick}
                     >
-                        Play cards
+                        Play
                     </button>
                     <button
                         className={styles["button-draw-card"]}
                         disabled={currentPlayerIndex !== myIndex}
                         onClick={handleDrawCardClick}
                     >
-                        Draw card
+                        Draw
                     </button>
                     <button
                         className={styles["button-end-turn"]}
                         disabled={currentPlayerIndex !== myIndex}
                         onClick={handleEndTurnClick}
                     >
-                        End turn
+                        End Turn
                     </button>
                 </div>
             </div>

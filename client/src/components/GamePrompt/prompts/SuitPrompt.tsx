@@ -1,3 +1,5 @@
+import styles from "../GamePrompt.module.css";
+
 type SuitePromptProps = {
     onClickHearts: () => void;
     onClickDiamonds: () => void;
@@ -14,15 +16,15 @@ function SuitPrompt({
     return (
         <>
             <h1>Choose Jack suit</h1>
-            <div>
+            <div className={styles["suit-grid"]}>
                 <button
-                    style={{ color: "var(--color-card-red" }}
+                    style={{ color: "var(--color-card-red)" }}
                     onClick={onClickHearts}
                 >
                     ♥
                 </button>
                 <button
-                    style={{ color: "var(--color-card-red" }}
+                    style={{ color: "var(--color-card-red)" }}
                     onClick={onClickDiamonds}
                 >
                     ♦

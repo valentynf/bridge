@@ -25,7 +25,7 @@ function ToastContextProvider({ children }: { children: ReactNode }) {
             setToastArray((prev) =>
                 prev.filter((toast) => toast.id !== newToast.id)
             );
-        }, 2000);
+        }, 2600);
     };
 
     return (

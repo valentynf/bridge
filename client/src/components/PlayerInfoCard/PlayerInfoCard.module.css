@@ -1,33 +1,30 @@
 .opponent-infocard-root {
-    height: 280px;
-    width: 320px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 20px;
+    gap: 12px;
 }
 
 .opponent-info-container {
-    height: 100px;
-    width: 100%;
+    min-width: 170px;
+    gap: 12px;
+    padding: 12px 24px 12px 16px;
     display: flex;
     flex-direction: row;
     background-color: var(--color-surface);
     align-items: center;
-    justify-content: space-around;
     border-radius: 8px;
     box-sizing: border-box;
 }
 
 .opponent-avatar {
-    width: 70px;
-    height: 70px;
+    width: 48px;
+    height: 48px;
     border-radius: 8px;
 }
 
 .opponent-info {
-    width: 45%;
     display: flex;
     flex-direction: column;
 }
@@ -39,22 +36,22 @@
 }
 
 .opponent-hand > :not(:first-child) {
-    margin-left: -20px;
+    margin-left: -36px;
 }
 
 .opponent-nickname {
-    font-size: 32px;
+    font-size: 18px;
     margin: 0;
     color: var(--color-text);
 }
 .opponent-score {
-    font-size: 24px;
+    font-size: 14px;
     margin: 0;
     color: var(--color-text);
 }
 
 .current-player {
-    border: 4px var(--color-text) solid;
+    border: 3px var(--color-text) solid;
 }
 
 .dealer {
@@ -64,9 +61,9 @@
 .dealer::after {
     content: "D";
     position: absolute;
-    font-size: 24px;
+    font-size: 16px;
     font-weight: bold;
     color: var(--color-text);
-    top: 4px;
+    top: 2px;
     right: 6px;
 }

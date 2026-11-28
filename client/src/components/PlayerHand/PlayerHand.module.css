@@ -1,6 +1,5 @@
 .player-hand-root {
-    height: 280px;
-    width: 60%;
+    padding: 16px;
     background-color: var(--color-surface);
     display: flex;
     flex-direction: row;
@@ -12,24 +11,22 @@
 
 .card-wrapper {
     box-sizing: border-box;
-    height: 235px;
-    width: 168px;
     position: relative;
     transition: transform 0.2s ease;
     border-radius: 8px;
 }
 
 .selected-card {
-    transform: translateY(-20px);
-    outline: 5px var(--color-accent) solid;
+    transform: translateY(-12px);
+    outline: 3px var(--color-accent) solid;
 }
 
 .card-index {
     position: absolute;
     top: 2px;
     right: 2px;
-    width: 32px;
-    height: 32px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     border: 1px solid black;
     background-color: var(--color-text);
@@ -37,6 +34,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 20px;
+    font-size: 12px;
     font-weight: bold;
 }

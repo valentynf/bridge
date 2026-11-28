@@ -1,3 +1,5 @@
+import styles from "../GamePrompt.module.css";
+
 type BridgePromptProps = {
     onClickDeclareBridge: () => void;
     onClickSkipBridge: () => void;
@@ -10,9 +12,19 @@ function BridgePrompt({
     return (
         <>
             <h1>Would you like to bridge?</h1>
-            <div>
-                <button onClick={onClickDeclareBridge}>Declare Bridge</button>
-                <button onClick={onClickSkipBridge}>Skip</button>
+            <div className={styles["button-row"]}>
+                <button
+                    onClick={onClickDeclareBridge}
+                    className={styles["button-confirm"]}
+                >
+                    Declare Bridge
+                </button>
+                <button
+                    onClick={onClickSkipBridge}
+                    className={styles["button-cancel"]}
+                >
+                    Skip
+                </button>
             </div>
         </>
     );
