@@ -51,12 +51,22 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
     const [cardsToPlay, setCardsToPlay] = useState<Card[]>([]);
     const [activePrompt, setActivePrompt] = useState<PromptType>(null);
     const [jackSuit, setJackSuit] = useState<CardSuit | null>(null);
-    const [announcement, setAnnouncement] = useState<string | null>(null);
+    const [announcements, setAnnouncements] = useState<
+        { id: number; text: string }[]
+    >([]);
     const [drawPileSize, setDrawPileSize] = useState<DrawPileSize>(
         initialRoundData.drawPileSize
     );
     const [roundEndData, setRoundEndData] = useState<RoundEndData | null>(null);
     const socket = useSocket();
+
+    const showAnnouncement = (text: string) => {
+        const id = Date.now();
+        setAnnouncements((prev) => [...prev, { id, text }]);
+        setTimeout(() => {
+            setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+        }, 2600);
+    };
     const myIndex = players.findIndex((player) => player.id === currentUser.id);
     const seatMap = {
         left: (myIndex + 1) % players.length,
@@ -108,8 +118,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 .reverse()
                 .map((c) => `${c.rank}${getSuitSymbol(c.suit)}`)
                 .join(" ");
-            setAnnouncement(`${player.nickname} played: ${cardsText}`);
-            setTimeout(() => setAnnouncement(null), 2600);
+            showAnnouncement(`${player.nickname} played: ${cardsText}`);
         });
         socket.on("card_drawn", (data) => {
             setPlayers((prev) =>
@@ -144,17 +153,11 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             setJackSuit(suit);
         });
         socket.on("bridge_declared", () => {
-            setAnnouncement(`Bridge declared!`);
-            setTimeout(() => {
-                setAnnouncement(null);
-            }, 2600);
+            showAnnouncement(`Bridge declared!`);
         });
         socket.on("score_reset", ({ playerIndex }) => {
             const name = playersRef.current[playerIndex].nickname;
-            setAnnouncement(`${name} score got reset!`);
-            setTimeout(() => {
-                setAnnouncement(null);
-            }, 2600);
+            showAnnouncement(`${name} score got reset!`);
         });
         socket.on("error", ({ error }) => {
             showToast({ level: "error", message: error });
@@ -162,12 +165,9 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         socket.on(
             "pile_reshuffled",
             ({ drawPileSize, reshuffleMultiplier }) => {
-                setAnnouncement(
+                showAnnouncement(
                     `Draw pile reshuffled - X${reshuffleMultiplier}`
                 );
-                setTimeout(() => {
-                    setAnnouncement(null);
-                }, 2600);
                 setDrawPileSize(drawPileSize);
             }
         );
@@ -252,7 +252,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                     {...roundEndData}
                 />
             )}
-            {announcement !== null && <GameAnnouncement text={announcement} />}
+            <GameAnnouncement announcements={announcements} />
             {activePrompt === "bridge" && (
                 <GamePrompt>
                     <BridgePrompt
