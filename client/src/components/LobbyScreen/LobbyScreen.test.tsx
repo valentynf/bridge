@@ -38,7 +38,7 @@ describe("LobbyScreen", () => {
             </ToastContextProvider>
         );
         screen.getByRole("button", { name: "roomCode" });
-        screen.getByRole("button", { name: "Ready" });
+        screen.getByRole("button", { name: "Redy" });
         for (const member of testMembers) screen.getByText(member.nickname);
     });
 
