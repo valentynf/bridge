@@ -451,9 +451,7 @@ describe("registerSocketEvents", () => {
                     );
                 });
 
-                clientSockets[dealerIndex].emit("play_cards", {
-                    cardsToPlay: [],
-                });
+                clientSockets[dealerIndex].emit("end_turn");
 
                 return turnStartedPromise;
             });
@@ -474,7 +472,7 @@ describe("registerSocketEvents", () => {
 
                 return turnStartedPromise;
             });
-            test("Should advance turn when dealer plays same rank card", () => {
+            test("Should advance turn when dealer plays same rank card", async () => {
                 const playedCard: Card = { rank: "10", suit: "hearts" };
                 const turnStartedPromise = new Promise((res) => {
                     clientSockets[2].on(
@@ -522,12 +520,15 @@ describe("registerSocketEvents", () => {
                     cardsToPlay: [playedCard],
                 });
 
-                return Promise.all([
-                    turnStartedPromise,
+                await Promise.all([
                     cardsPlayedPromise,
                     handUpdatedPromise,
                     noHandUpdatePromise,
                 ]);
+
+                clientSockets[dealerIndex].emit("end_turn");
+
+                return turnStartedPromise;
             });
             test("Should advance turn when dealer plays same rank cards", () => {
                 const playedCards: Card[] = [
@@ -620,9 +621,7 @@ describe("registerSocketEvents", () => {
                     );
                 });
 
-                clientSockets[dealerIndex].emit("play_cards", {
-                    cardsToPlay: [],
-                });
+                clientSockets[dealerIndex].emit("end_turn");
 
                 return turnStartedPromise;
             });
@@ -693,9 +692,7 @@ describe("registerSocketEvents", () => {
                     );
                 });
 
-                clientSockets[dealerIndex].emit("play_cards", {
-                    cardsToPlay: [],
-                });
+                clientSockets[dealerIndex].emit("end_turn");
 
                 return Promise.all([
                     turnStartedPromise,
@@ -779,10 +776,11 @@ describe("registerSocketEvents", () => {
                     cardsToPlay: [{ rank: "7", suit: "diamonds" }],
                 });
 
-                return Promise.all([
-                    turnStartedPromise,
-                    twoCardsReceivedPromise,
-                ]);
+                await twoCardsReceivedPromise;
+
+                clientSockets[dealerIndex].emit("end_turn");
+
+                return turnStartedPromise;
             });
         });
 
@@ -837,9 +835,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1157,9 +1153,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[0].once(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1271,9 +1265,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1536,9 +1528,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -1842,9 +1832,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[1].once("turn_started", () => {
                         resolve();
                     });
@@ -1926,9 +1914,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2010,9 +1996,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2092,9 +2076,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2208,9 +2190,7 @@ describe("registerSocketEvents", () => {
                         });
                         clientSockets[0].once("round_started", (payload) => {
                             dealerIndex = payload.dealerIndex;
-                            clientSockets[dealerIndex].emit("play_cards", {
-                                cardsToPlay: [],
-                            });
+                            clientSockets[dealerIndex].emit("end_turn");
                             clientSockets[2].on(
                                 "turn_started",
                                 ({ currentPlayerIndex: newIndex }) => {
@@ -2551,9 +2531,19 @@ describe("registerSocketEvents", () => {
                 });
             });
 
+            const coverPlayedPromise = new Promise((res) => {
+                clientSockets[dealerIndex].once("cards_played", () => {
+                    res(undefined);
+                });
+            });
+
             clientSockets[dealerIndex].emit("play_cards", {
                 cardsToPlay: [{ rank: "7", suit: "spades" }],
             });
+
+            await coverPlayedPromise;
+
+            clientSockets[dealerIndex].emit("end_turn");
 
             return turnStartedPromise;
         });
@@ -2607,9 +2597,7 @@ describe("registerSocketEvents", () => {
                         ];
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2685,9 +2673,7 @@ describe("registerSocketEvents", () => {
                         ];
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2765,9 +2751,7 @@ describe("registerSocketEvents", () => {
                         ];
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -2854,9 +2838,7 @@ describe("registerSocketEvents", () => {
                                 resolve();
                             }
                         );
-                        clientSockets[dealerIndex].emit("play_cards", {
-                            cardsToPlay: [],
-                        });
+                        clientSockets[dealerIndex].emit("end_turn");
                     });
                     predictableDeck = reverseDealCards([
                         [
@@ -2950,9 +2932,7 @@ describe("registerSocketEvents", () => {
                             currentRoom.gameState.players[0].score = 100;
                         }
                         dealerIndex = payload.dealerIndex;
-                        clientSockets[dealerIndex].emit("play_cards", {
-                            cardsToPlay: [],
-                        });
+                        clientSockets[dealerIndex].emit("end_turn");
                         clientSockets[2].once(
                             "turn_started",
                             ({ currentPlayerIndex: newIndex }) => {
@@ -3043,9 +3023,7 @@ describe("registerSocketEvents", () => {
                         currentRoom.gameState.players[0].score = 100;
                     }
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[1].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -3130,9 +3108,7 @@ describe("registerSocketEvents", () => {
                     });
                     clientSockets[0].once("round_started", (payload) => {
                         dealerIndex = payload.dealerIndex;
-                        clientSockets[dealerIndex].emit("play_cards", {
-                            cardsToPlay: [],
-                        });
+                        clientSockets[dealerIndex].emit("end_turn");
                         clientSockets[2].on(
                             "turn_started",
                             ({ currentPlayerIndex: newIndex }) => {
@@ -3243,9 +3219,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {
@@ -3317,9 +3291,7 @@ describe("registerSocketEvents", () => {
                 });
                 clientSockets[0].once("round_started", (payload) => {
                     dealerIndex = payload.dealerIndex;
-                    clientSockets[dealerIndex].emit("play_cards", {
-                        cardsToPlay: [],
-                    });
+                    clientSockets[dealerIndex].emit("end_turn");
                     clientSockets[2].on(
                         "turn_started",
                         ({ currentPlayerIndex: newIndex }) => {

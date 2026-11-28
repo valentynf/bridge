@@ -4,7 +4,6 @@ import {
     checkCanPlay,
     countPoints,
     countSpecialEffects,
-    dealerOpeningPlay,
     generateInitialState,
     playCards,
 } from "../functions/game.js";
@@ -764,6 +763,45 @@ describe("playCards", () => {
             "SKIP_TURN",
         ]);
     });
+    test("Should return updated data, rank only play, same rank cards", () => {
+        const hand: Card[] = [
+            { rank: "9", suit: "hearts" },
+            { rank: "9", suit: "spades" },
+            { rank: "K", suit: "clubs" },
+        ];
+        const cardsToPlay: Card[] = [
+            { rank: "9", suit: "hearts" },
+            { rank: "9", suit: "spades" },
+        ];
+        const updatedData = playCards(
+            hand,
+            cardsToPlay,
+            [{ rank: "9", suit: "clubs" }],
+            defaultDrawPile,
+            defaultJackSuit,
+            true
+        );
+        expect(updatedData?.updatedActivePile).toEqual([
+            { rank: "9", suit: "hearts" },
+            { rank: "9", suit: "spades" },
+            { rank: "9", suit: "clubs" },
+        ]);
+        expect(updatedData?.updatedHand).toEqual([
+            { rank: "K", suit: "clubs" },
+        ]);
+    });
+    test("Should return undefined, rank only play, matches by suit only", () => {
+        const hand: Card[] = [{ rank: "K", suit: "clubs" }];
+        const updatedData = playCards(
+            hand,
+            [{ rank: "K", suit: "clubs" }],
+            [{ rank: "9", suit: "clubs" }],
+            defaultDrawPile,
+            defaultJackSuit,
+            true
+        );
+        expect(updatedData).toEqual(undefined);
+    });
 });
 
 describe("countPoints", () => {
@@ -910,67 +948,6 @@ describe("countSpecialEffects", () => {
         ];
         const effects: SpecialEffect[] = countSpecialEffects(cards);
         expect(effects).toEqual([]);
-    });
-});
-
-describe("dealerOpeningPlay", () => {
-    const defaultHand: Card[] = [
-        { rank: "9", suit: "hearts" },
-        { rank: "9", suit: "spades" },
-        { rank: "K", suit: "clubs" },
-        { rank: "8", suit: "clubs" },
-    ];
-    const defaultCardsToPlay: Card[] = [
-        { rank: "9", suit: "hearts" },
-        { rank: "9", suit: "spades" },
-    ];
-    const defaultTopActivePileCard: Card = { rank: "9", suit: "clubs" };
-    test("Should return updated data, playing same rank cards", () => {
-        const data = dealerOpeningPlay(
-            defaultHand,
-            defaultCardsToPlay,
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual({
-            updatedActivePile: [
-                { rank: "9", suit: "hearts" },
-                { rank: "9", suit: "spades" },
-                { rank: "9", suit: "clubs" },
-            ],
-            updatedHand: [
-                { rank: "K", suit: "clubs" },
-                { rank: "8", suit: "clubs" },
-            ],
-        });
-    });
-    test("Should return same active pile, no cards played", () => {
-        const data = dealerOpeningPlay(
-            defaultHand,
-            [],
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual({
-            updatedActivePile: [defaultTopActivePileCard],
-            updatedHand: defaultHand,
-        });
-    });
-    test("Should return undefined, doesn't match by rank", () => {
-        const differentRankCard: Card = { rank: "K", suit: "clubs" };
-        const data = dealerOpeningPlay(
-            defaultHand,
-            [differentRankCard],
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual(undefined);
-    });
-    test("Should return undefined, playing card not on hand", () => {
-        const cardNotOnHand: Card = { rank: "Q", suit: "clubs" };
-        const data = dealerOpeningPlay(
-            defaultHand,
-            [cardNotOnHand],
-            defaultTopActivePileCard
-        );
-        expect(data).toEqual(undefined);
     });
 });
 

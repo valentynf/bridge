@@ -17,7 +17,6 @@ import {
     checkCanPlay,
     countPoints,
     countSpecialEffects,
-    dealerOpeningPlay,
     generateInitialState,
     playCards,
 } from "./functions/game.js";
@@ -281,258 +280,138 @@ export class GameServer {
                     cardsWithoutSixes.length > 0 &&
                     cardsWithoutSixes.every((card) => card.rank === "J");
 
-                if (isDealerOpening) {
-                    if (isPendingSuitDeclaration) {
-                        socket.emit("error", {
-                            error: "Must declare suit before playing",
-                        });
-                        return;
-                    }
-                    if (cardsToPlay.length > 0) {
-                        let updatedActivePile, updatedHand;
-                        if (isCoveringRequired) {
-                            const playResults = playCards(
-                                currentPlayer.hand,
-                                cardsToPlay,
-                                activePile,
-                                drawPile,
-                                jackSuit
-                            );
-                            if (!playResults) {
-                                socket.emit("error", { error: "Illegal play" });
-                                return;
-                            }
-                            if (!playResults.needsCover)
-                                gameState.isCoveringRequired = false;
-
-                            updatedActivePile = playResults.updatedActivePile;
-                            updatedHand = playResults.updatedHand;
-                        } else {
-                            const playResults = dealerOpeningPlay(
-                                currentPlayer.hand,
-                                cardsToPlay,
-                                activePile[0]
-                            );
-                            if (!playResults) {
-                                socket.emit("error", { error: "Illegal play" });
-                                return;
-                            }
-                            updatedActivePile = playResults.updatedActivePile;
-                            updatedHand = playResults.updatedHand;
-                        }
-
-                        gameState.activePile = updatedActivePile;
-                        this.io.to(currentRoomCode).emit("cards_played", {
-                            playerId: currentPlayer.id,
-                            cardsPlayed: cardsToPlay,
-                            activePileTopCard: updatedActivePile[0],
-                            handCount: updatedHand.length,
-                        });
-                        gameState.players[currentPlayerIndex].hand =
-                            updatedHand;
-                        socket.emit("hand_update", { updatedHand });
-                    }
-                    if (gameState.activePile[0].rank === "J") {
-                        gameState.hasActedThisTurn = true;
-                        gameState.isPendingSuitDeclaration = true;
-                        socket.emit("set_jack_suit");
-                        return;
-                    }
-                    const specialEffects = countSpecialEffects(cardsToPlay);
-                    if (specialEffects.length > 0) {
-                        const affectedPlayerIndex =
-                            (currentPlayerIndex + 1) % players.length;
-                        const {
-                            updatedDrawPile: drawPileAfterEffects,
-                            updatedHand: affectedPlayerHand,
-                            updatedActivePile: activePileAfterEffects,
-                            skipTurn,
-                            reshuffled,
-                        } = applyPendingEffects(
-                            gameState.drawPile,
-                            gameState.activePile,
-                            gameState.players[affectedPlayerIndex].hand,
-                            specialEffects
-                        );
-
-                        if (reshuffled) {
-                            gameState.reshuffleCount++;
-                            this.io
-                                .to(currentRoomCode)
-                                .emit("pile_reshuffled", {
-                                    drawPileSize: getDrawPileSize(
-                                        drawPileAfterEffects.length
-                                    ),
-                                    reshuffleMultiplier:
-                                        gameState.reshuffleCount,
-                                });
-                        }
-                        if (skipTurn) gameState.shouldSkipNextPlayer = true;
-                        if (
-                            !(
-                                affectedPlayerHand.length ===
-                                players[affectedPlayerIndex].hand.length
-                            )
-                        ) {
-                            gameState.players[affectedPlayerIndex].hand =
-                                affectedPlayerHand;
-                            this.io
-                                .to(players[affectedPlayerIndex].id)
-                                .emit("hand_update", {
-                                    updatedHand: affectedPlayerHand,
-                                });
-                        }
-                        gameState.drawPile = drawPileAfterEffects;
-                        gameState.activePile = activePileAfterEffects;
-                        this.io.to(currentRoomCode).emit("effects_applied", {
-                            specialEffects,
-                            affectedPlayerIndex,
-                        });
-                    }
-
-                    if (gameState.isCoveringRequired) return;
-                    if (gameState.shouldSkipNextPlayer) {
-                        gameState.currentPlayerIndex =
-                            (currentPlayerIndex + 2) % players.length;
-                        gameState.shouldSkipNextPlayer = false;
-                    } else {
-                        gameState.currentPlayerIndex =
-                            (currentPlayerIndex + 1) % players.length;
-                    }
-                    gameState.isDealerOpening = false;
-
-                    this.io.to(currentRoomCode).emit("turn_started", {
-                        currentPlayerIndex: gameState.currentPlayerIndex,
+                if (isDealerOpening && isPendingSuitDeclaration) {
+                    socket.emit("error", {
+                        error: "Must declare suit before playing",
                     });
+                    return;
+                }
+                if (
+                    !isDealerOpening &&
+                    hasActedThisTurn &&
+                    !isCoveringRequired &&
+                    !cardsToPlay.every(
+                        (card) => card.rank === activePile[0].rank
+                    )
+                ) {
+                    socket.emit("error", {
+                        error: "You have already acted during this turn",
+                    });
+                    return;
+                }
+                if (cardsToPlay.length === 0) {
+                    socket.emit("error", {
+                        error: `Cannot play empty hand`,
+                    });
+                    return;
+                }
+                const playResults = playCards(
+                    currentPlayer.hand,
+                    cardsToPlay,
+                    activePile,
+                    drawPile,
+                    jackSuit,
+                    isDealerOpening && !isCoveringRequired
+                );
+
+                if (!playResults) {
+                    socket.emit("error", { error: "Illegal play" });
+                    return;
+                }
+
+                const {
+                    updatedHand,
+                    updatedActivePile,
+                    updatedDrawPile,
+                    specialEffects,
+                    needsCover,
+                } = playResults;
+
+                gameState.activePile = updatedActivePile;
+                gameState.drawPile = updatedDrawPile;
+                gameState.players[currentPlayerIndex].hand = updatedHand;
+
+                if (needsCover) {
+                    gameState.isCoveringRequired = true;
+                } else if (gameState.isCoveringRequired) {
+                    gameState.isCoveringRequired = false;
+                    gameState.hasActedThisTurn = true;
                 } else {
-                    if (
-                        hasActedThisTurn &&
-                        !isCoveringRequired &&
-                        !cardsToPlay.every(
-                            (card) => card.rank === activePile[0].rank
-                        )
-                    ) {
-                        socket.emit("error", {
-                            error: "You have already acted during this turn",
-                        });
-                        return;
-                    }
-                    if (cardsToPlay.length === 0) {
-                        socket.emit("error", {
-                            error: `Cannot play empty hand`,
-                        });
-                        return;
-                    }
-                    const playResults = playCards(
-                        currentPlayer.hand,
-                        cardsToPlay,
-                        activePile,
-                        drawPile,
-                        jackSuit
+                    gameState.hasActedThisTurn = true;
+                }
+
+                this.io.to(currentRoomCode).emit("cards_played", {
+                    playerId: currentPlayer.id,
+                    cardsPlayed: cardsToPlay,
+                    activePileTopCard: updatedActivePile[0],
+                    handCount: updatedHand.length,
+                });
+
+                socket.emit("hand_update", { updatedHand });
+
+                if (specialEffects.length > 0) {
+                    const affectedPlayerIndex =
+                        (currentPlayerIndex + 1) % players.length;
+                    const {
+                        updatedDrawPile: drawPileAfterEffects,
+                        updatedHand: affectedPlayerHand,
+                        updatedActivePile: activePileAfterEffects,
+                        skipTurn,
+                        reshuffled,
+                    } = applyPendingEffects(
+                        gameState.drawPile,
+                        gameState.activePile,
+                        gameState.players[affectedPlayerIndex].hand,
+                        specialEffects
                     );
 
-                    if (!playResults) {
-                        socket.emit("error", { error: "Illegal play" });
-                        return;
-                    }
-
-                    const {
-                        updatedHand,
-                        updatedActivePile,
-                        updatedDrawPile,
-                        specialEffects,
-                        needsCover,
-                    } = playResults;
-
-                    gameState.activePile = updatedActivePile;
-                    gameState.drawPile = updatedDrawPile;
-                    gameState.players[currentPlayerIndex].hand = updatedHand;
-
-                    if (needsCover) {
-                        gameState.isCoveringRequired = true;
-                    } else if (gameState.isCoveringRequired) {
-                        gameState.isCoveringRequired = false;
-                        gameState.hasActedThisTurn = true;
-                    } else {
-                        gameState.hasActedThisTurn = true;
-                    }
-
-                    this.io.to(currentRoomCode).emit("cards_played", {
-                        playerId: currentPlayer.id,
-                        cardsPlayed: cardsToPlay,
-                        activePileTopCard: updatedActivePile[0],
-                        handCount: updatedHand.length,
-                    });
-
-                    socket.emit("hand_update", { updatedHand });
-
-                    if (specialEffects.length > 0) {
-                        const affectedPlayerIndex =
-                            (currentPlayerIndex + 1) % players.length;
-                        const {
-                            updatedDrawPile: drawPileAfterEffects,
-                            updatedHand: affectedPlayerHand,
-                            updatedActivePile: activePileAfterEffects,
-                            skipTurn,
-                            reshuffled,
-                        } = applyPendingEffects(
-                            gameState.drawPile,
-                            gameState.activePile,
-                            gameState.players[affectedPlayerIndex].hand,
-                            specialEffects
-                        );
-
-                        if (reshuffled) {
-                            gameState.reshuffleCount++;
-                            this.io
-                                .to(currentRoomCode)
-                                .emit("pile_reshuffled", {
-                                    drawPileSize: getDrawPileSize(
-                                        drawPileAfterEffects.length
-                                    ),
-                                    reshuffleMultiplier:
-                                        gameState.reshuffleCount,
-                                });
-                        }
-                        if (skipTurn) gameState.shouldSkipNextPlayer = true;
-                        if (
-                            !(
-                                affectedPlayerHand.length ===
-                                players[affectedPlayerIndex].hand.length
-                            )
-                        ) {
-                            gameState.players[affectedPlayerIndex].hand =
-                                affectedPlayerHand;
-                            this.io
-                                .to(players[affectedPlayerIndex].id)
-                                .emit("hand_update", {
-                                    updatedHand: affectedPlayerHand,
-                                });
-                        }
-                        gameState.drawPile = drawPileAfterEffects;
-                        gameState.activePile = activePileAfterEffects;
-                        this.io.to(currentRoomCode).emit("effects_applied", {
-                            specialEffects,
-                            affectedPlayerIndex,
+                    if (reshuffled) {
+                        gameState.reshuffleCount++;
+                        this.io.to(currentRoomCode).emit("pile_reshuffled", {
+                            drawPileSize: getDrawPileSize(
+                                drawPileAfterEffects.length
+                            ),
+                            reshuffleMultiplier: gameState.reshuffleCount,
                         });
                     }
-
-                    if (updatedHand.length === 0 && !needsCover) {
-                        if (onlyPlayedJacks) {
-                            gameState.pendingJackBonusCount =
-                                cardsWithoutSixes.length;
-                            socket.emit("choose_jack_bonus", {
-                                jackCount: cardsWithoutSixes.length,
+                    if (skipTurn) gameState.shouldSkipNextPlayer = true;
+                    if (
+                        !(
+                            affectedPlayerHand.length ===
+                            players[affectedPlayerIndex].hand.length
+                        )
+                    ) {
+                        gameState.players[affectedPlayerIndex].hand =
+                            affectedPlayerHand;
+                        this.io
+                            .to(players[affectedPlayerIndex].id)
+                            .emit("hand_update", {
+                                updatedHand: affectedPlayerHand,
                             });
-                            return;
-                        }
-                        this.handleRoundEnd(
-                            gameState,
-                            currentRoomCode,
-                            currentPlayerIndex
-                        );
+                    }
+                    gameState.drawPile = drawPileAfterEffects;
+                    gameState.activePile = activePileAfterEffects;
+                    this.io.to(currentRoomCode).emit("effects_applied", {
+                        specialEffects,
+                        affectedPlayerIndex,
+                    });
+                }
+
+                if (updatedHand.length === 0 && !needsCover) {
+                    if (onlyPlayedJacks) {
+                        gameState.pendingJackBonusCount =
+                            cardsWithoutSixes.length;
+                        socket.emit("choose_jack_bonus", {
+                            jackCount: cardsWithoutSixes.length,
+                        });
                         return;
                     }
+                    this.handleRoundEnd(
+                        gameState,
+                        currentRoomCode,
+                        currentPlayerIndex
+                    );
+                    return;
                 }
 
                 if (gameState.activePile.length > 3) {
