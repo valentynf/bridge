@@ -118,14 +118,9 @@ export const playCards = (
         return undefined;
 
     if (cardsToPlay.every((card) => card.rank === "6")) {
-        const topSixCard = cardsToPlay[0];
-        const canCoverSix = playersHand.some(
-            (card) =>
-                card.rank === "J" ||
-                (card.rank !== "6" && card.suit === topSixCard.suit)
-        );
-
-        if (canCoverSix) return undefined;
+        const bottomSix = cardsToPlay[cardsToPlay.length - 1];
+        if (!checkCanPlay(activePileTopCard, [bottomSix], jackSuit))
+            return undefined;
 
         updatedHand = updatedHand.filter(
             (card) =>

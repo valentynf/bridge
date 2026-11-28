@@ -426,6 +426,66 @@ describe("playCards", () => {
         const { needsCover } = updatedData;
         expect(needsCover).toBe(true);
     });
+    test("Should allow playing a second 6 while covering is required", () => {
+        const activePileTopSix: Card[] = [
+            { rank: "6", suit: "spades" },
+            ...defaultActivePile,
+        ];
+        const hand: Card[] = [
+            { rank: "6", suit: "hearts" },
+            { rank: "K", suit: "hearts" },
+        ];
+        const updatedData = playCards(
+            hand,
+            [{ rank: "6", suit: "hearts" }],
+            activePileTopSix,
+            defaultDrawPile,
+            defaultJackSuit
+        );
+        if (!updatedData) {
+            expect.fail();
+        }
+        expect(updatedData.needsCover).toBe(true);
+        expect(updatedData.updatedHand).toEqual([
+            { rank: "K", suit: "hearts" },
+        ]);
+    });
+    test("Should return undefined, 6 does not match the active pile top card", () => {
+        const hand: Card[] = [{ rank: "6", suit: "hearts" }];
+        const updatedData = playCards(
+            hand,
+            [{ rank: "6", suit: "hearts" }],
+            defaultActivePile,
+            defaultDrawPile,
+            defaultJackSuit
+        );
+        expect(updatedData).toEqual(undefined);
+    });
+    test("Should return updated data, multiple 6s, bottom 6 matches by suit", () => {
+        const hand: Card[] = [
+            { rank: "6", suit: "diamonds" },
+            { rank: "6", suit: "spades" },
+        ];
+        const cardsToPlay: Card[] = [
+            { rank: "6", suit: "diamonds" },
+            { rank: "6", suit: "spades" },
+        ];
+        const updatedData = playCards(
+            hand,
+            cardsToPlay,
+            defaultActivePile,
+            defaultDrawPile,
+            defaultJackSuit
+        );
+        if (!updatedData) {
+            expect.fail();
+        }
+        expect(updatedData.needsCover).toBe(true);
+        expect(updatedData.updatedActivePile[0]).toEqual({
+            rank: "6",
+            suit: "diamonds",
+        });
+    });
     test("Should return same data, empty hand", () => {
         const cardsToPlay: Card[] = [];
         const dataAfterTurn = playCards(

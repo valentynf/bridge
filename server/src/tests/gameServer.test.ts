@@ -1487,16 +1487,16 @@ describe("registerSocketEvents", () => {
                 });
                 return cardsPlayedPromise;
             });
-            test("Should emit error if six played without existing cover", async () => {
-                const errorReceivedPromise = new Promise((res) => {
-                    clientSockets[currentPlayerIndex].on("error", () => {
+            test("Should allow playing a six alone while holding a cover", async () => {
+                const cardsPlayedPromise = new Promise((res) => {
+                    clientSockets[currentPlayerIndex].on("cards_played", () => {
                         res(undefined);
                     });
                 });
                 clientSockets[currentPlayerIndex].emit("play_cards", {
                     cardsToPlay: [{ rank: "6", suit: "hearts" }],
                 });
-                return errorReceivedPromise;
+                return cardsPlayedPromise;
             });
         });
 
