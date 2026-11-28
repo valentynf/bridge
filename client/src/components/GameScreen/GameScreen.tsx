@@ -109,7 +109,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 .map((c) => `${c.rank}${getSuitSymbol(c.suit)}`)
                 .join(" ");
             setAnnouncement(`${player.nickname} played: ${cardsText}`);
-            setTimeout(() => setAnnouncement(null), 2000);
+            setTimeout(() => setAnnouncement(null), 2600);
         });
         socket.on("card_drawn", (data) => {
             setPlayers((prev) =>
@@ -147,14 +147,14 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             setAnnouncement(`Bridge declared!`);
             setTimeout(() => {
                 setAnnouncement(null);
-            }, 2000);
+            }, 2600);
         });
         socket.on("score_reset", ({ playerIndex }) => {
             const name = playersRef.current[playerIndex].nickname;
             setAnnouncement(`${name} score got reset!`);
             setTimeout(() => {
                 setAnnouncement(null);
-            }, 2000);
+            }, 2600);
         });
         socket.on("error", ({ error }) => {
             showToast({ level: "error", message: error });
@@ -165,6 +165,9 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 setAnnouncement(
                     `Draw pile reshuffled - X${reshuffleMultiplier}`
                 );
+                setTimeout(() => {
+                    setAnnouncement(null);
+                }, 2600);
                 setDrawPileSize(drawPileSize);
             }
         );
