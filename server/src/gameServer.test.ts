@@ -3383,4 +3383,26 @@ describe("registerSocketEvents", () => {
             return cardDrawnNotReceivedPromise;
         });
     });
+    describe("payload validation", () => {
+        test("Should reject a malformed play_cards payload and stay alive", async () => {
+            const errorPromise = new Promise<string>((resolve) => {
+                clientSockets[0].once("error", ({ error }) => resolve(error));
+            });
+
+            clientSockets[0].emit("play_cards", {
+                cardsToPlay: 5,
+            } as unknown as { cardsToPlay: Card[] });
+
+            expect(await errorPromise).toBe(
+                "Validation error: invalid payload"
+            );
+
+            const roomCreatedPromise = new Promise<void>((resolve) => {
+                clientSockets[0].once("room_created", () => resolve());
+            });
+            clientSockets[0].emit("create_room");
+
+            await expect(roomCreatedPromise).resolves.toBeUndefined();
+        });
+    });
 });

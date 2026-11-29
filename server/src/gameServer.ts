@@ -22,8 +22,13 @@ import {
 } from "./functions/game.js";
 import type { Socket } from "socket.io";
 import { reshuffleDeck } from "./functions/deck.js";
-import { ROOM_CODE_REGEX } from "../../shared/validations.js";
 import { createEventsRateLimiter } from "./functions/eventsRateLimiter.js";
+import {
+    declareJackBonusSchema,
+    declareSuitSchema,
+    joinRoomSchema,
+    playCardsSchema,
+} from "./functions/eventSchemas.js";
 import type { SocketData } from "./types/socketio.js";
 
 export class GameServer {
@@ -82,19 +87,21 @@ export class GameServer {
                 socket.join(roomId);
                 this.io.to(roomId).emit("room_joined", { roomMembers });
             });
-            socket.on("join_room", ({ roomCode }) => {
+            socket.on("join_room", (payload) => {
                 if (!this.rateLimiter.check(socket.data.userId, "join_room")) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
                     return;
                 }
-                if (!ROOM_CODE_REGEX.test(roomCode)) {
+                const parseResult = joinRoomSchema.safeParse(payload);
+                if (!parseResult.success) {
                     socket.emit("error", {
-                        error: "Validation error: incorrect player name",
+                        error: "Validation error: invalid payload",
                     });
                     return;
                 }
+                const { roomCode } = parseResult.data;
                 const roomToJoin: LobbyRoom | undefined =
                     this.rooms.get(roomCode);
                 if (!roomToJoin) {
@@ -250,13 +257,21 @@ export class GameServer {
                         });
                 }
             });
-            socket.on("play_cards", ({ cardsToPlay }) => {
+            socket.on("play_cards", (payload) => {
                 if (!this.rateLimiter.check(socket.data.userId, "play_cards")) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
                     return;
                 }
+                const parseResult = playCardsSchema.safeParse(payload);
+                if (!parseResult.success) {
+                    socket.emit("error", {
+                        error: "Validation error: invalid payload",
+                    });
+                    return;
+                }
+                const { cardsToPlay } = parseResult.data;
                 const gameContext = this.getGameContext(socket);
                 if (!gameContext) {
                     return;
@@ -505,7 +520,7 @@ export class GameServer {
                     currentPlayerIndex: gameState.currentPlayerIndex,
                 });
             });
-            socket.on("declare_suit", ({ suit }) => {
+            socket.on("declare_suit", (payload) => {
                 if (
                     !this.rateLimiter.check(socket.data.userId, "declare_suit")
                 ) {
@@ -514,6 +529,14 @@ export class GameServer {
                     });
                     return;
                 }
+                const parseResult = declareSuitSchema.safeParse(payload);
+                if (!parseResult.success) {
+                    socket.emit("error", {
+                        error: "Validation error: invalid payload",
+                    });
+                    return;
+                }
+                const { suit } = parseResult.data;
                 const gameContext = this.getGameContext(socket);
                 if (!gameContext) {
                     return;
@@ -670,7 +693,7 @@ export class GameServer {
                 });
                 socket.emit("hand_update", { updatedHand });
             });
-            socket.on("declare_jack_bonus", ({ option }) => {
+            socket.on("declare_jack_bonus", (payload) => {
                 if (
                     !this.rateLimiter.check(
                         socket.data.userId,
@@ -682,6 +705,14 @@ export class GameServer {
                     });
                     return;
                 }
+                const parseResult = declareJackBonusSchema.safeParse(payload);
+                if (!parseResult.success) {
+                    socket.emit("error", {
+                        error: "Validation error: invalid payload",
+                    });
+                    return;
+                }
+                const { option } = parseResult.data;
                 const gameContext = this.getGameContext(socket);
                 if (!gameContext) {
                     return;
