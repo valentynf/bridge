@@ -1,7 +1,7 @@
 import { describe, beforeEach, afterAll, test, expect } from "vitest";
 import request from "supertest";
 import app from "../app.js";
-import { loginLimiter, registerLimiter } from "../routes/authRoutes.js";
+import { loginLimiter, registerLimiter } from "./authRoutes.js";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 

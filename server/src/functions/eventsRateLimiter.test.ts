@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, test, vi } from "vitest";
-import { createEventsRateLimiter } from "../functions/eventsRateLimiter.js";
+import { createEventsRateLimiter } from "./eventsRateLimiter.js";
 
 describe("createEventsRateLimiter", () => {
     beforeEach(() => {

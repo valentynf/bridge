@@ -6,7 +6,7 @@ import {
     reshuffleDeck,
     reverseDealCards,
     shuffleDeck,
-} from "../functions/deck.js";
+} from "./deck.js";
 import {
     CARD_SUITS,
     CARD_RANKS,

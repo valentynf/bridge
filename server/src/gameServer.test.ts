@@ -12,23 +12,23 @@ import {
 } from "vitest";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { GameServer } from "../gameServer.js";
+import { GameServer } from "./gameServer.js";
 import type {
     Card,
     ClientToServerEvents,
     LobbyRoom,
     ServerToClientEvents,
-} from "../../../shared/types.js";
-import { reverseDealCards, shuffleDeck } from "../functions/deck.js";
-import { areSameCards } from "../functions/utility.js";
-import { MAX_ROOM_SIZE, START_HAND_SIZE } from "../../../shared/consts.js";
-import type { SocketData } from "../types/socketio.js";
-import { db } from "../db/index.js";
-import { users } from "../db/schema.js";
-import { signToken } from "../functions/jwt.js";
+} from "../../shared/types.js";
+import { reverseDealCards, shuffleDeck } from "./functions/deck.js";
+import { areSameCards } from "./functions/utility.js";
+import { MAX_ROOM_SIZE, START_HAND_SIZE } from "../../shared/consts.js";
+import type { SocketData } from "./types/socketio.js";
+import { db } from "./db/index.js";
+import { users } from "./db/schema.js";
+import { signToken } from "./functions/jwt.js";
 import type { InferSelectModel } from "drizzle-orm";
-import { socketAuth } from "../middlewares/socketAuth.js";
-import { createEventsRateLimiter } from "../functions/eventsRateLimiter.js";
+import { socketAuth } from "./middlewares/socketAuth.js";
+import { createEventsRateLimiter } from "./functions/eventsRateLimiter.js";
 
 describe("registerSocketEvents", () => {
     let io: Server<

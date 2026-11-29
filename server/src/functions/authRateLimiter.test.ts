@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from "vitest";
-import { createAuthRateLimiter } from "../functions/authRateLimiter.js";
+import { createAuthRateLimiter } from "./authRateLimiter.js";
 
 describe("createAuthRateLimiter", () => {
     test("Should allow up to the limit and block after it", () => {
