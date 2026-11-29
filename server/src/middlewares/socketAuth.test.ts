@@ -3,7 +3,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import { io as ioc, type Socket as ClientSocket } from "socket.io-client";
 import type { AddressInfo } from "node:net";
-import { socketAuth } from "../middlewares/socketAuth.js";
+import { socketAuth } from "./socketAuth.js";
 import { signToken } from "../functions/jwt.js";
 import type {
     ClientToServerEvents,

@@ -12,22 +12,23 @@ import {
 } from "vitest";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { GameServer } from "../gameServer.js";
+import { GameServer } from "./gameServer.js";
 import type {
     Card,
     ClientToServerEvents,
     LobbyRoom,
     ServerToClientEvents,
-} from "../../../shared/types.js";
-import { reverseDealCards, shuffleDeck } from "../functions/deck.js";
-import { areSameCards } from "../functions/utility.js";
-import { MAX_ROOM_SIZE, START_HAND_SIZE } from "../../../shared/consts.js";
-import type { SocketData } from "../types/socketio.js";
-import { db } from "../db/index.js";
-import { users } from "../db/schema.js";
-import { signToken } from "../functions/jwt.js";
+} from "../../shared/types.js";
+import { reverseDealCards, shuffleDeck } from "./functions/deck.js";
+import { areSameCards } from "./functions/utility.js";
+import { MAX_ROOM_SIZE, START_HAND_SIZE } from "../../shared/consts.js";
+import type { SocketData } from "./types/socketio.js";
+import { db } from "./db/index.js";
+import { users } from "./db/schema.js";
+import { signToken } from "./functions/jwt.js";
 import type { InferSelectModel } from "drizzle-orm";
-import { socketAuth } from "../middlewares/socketAuth.js";
+import { socketAuth } from "./middlewares/socketAuth.js";
+import { createEventsRateLimiter } from "./functions/eventsRateLimiter.js";
 
 describe("registerSocketEvents", () => {
     let io: Server<
@@ -44,6 +45,7 @@ describe("registerSocketEvents", () => {
         ServerToClientEvents,
         ClientToServerEvents
     >[] = [];
+    const rateLimiter = createEventsRateLimiter(10, 1000);
     const mathRandomSpy = vi.spyOn(Math, "random");
     let predictableDeck: Card[] | undefined = undefined;
     const predictableShuffleDeck = (unshuffledDeck: Card[]): Card[] => {
@@ -63,6 +65,7 @@ describe("registerSocketEvents", () => {
         gameServer = new GameServer(io, {
             customShuffle: predictableShuffleDeck,
             rooms,
+            rateLimiter,
         });
 
         await db.delete(users);
@@ -132,6 +135,7 @@ describe("registerSocketEvents", () => {
     });
 
     afterEach(() => {
+        rateLimiter.reset();
         return new Promise<void>((resolve) => {
             clientSockets.forEach((clientSocket) => {
                 clientSocket.removeAllListeners();
@@ -140,7 +144,6 @@ describe("registerSocketEvents", () => {
             rooms.forEach((_, roomId) => io.socketsLeave(roomId));
             rooms.clear();
 
-            // reconnecting same sockets thus clearing the data in events Map so we don't hit rate limit in tests unwillingly
             clientSockets.forEach((clientSocket) => clientSocket.connect());
             Promise.all(
                 clientSockets.map(
@@ -3379,6 +3382,27 @@ describe("registerSocketEvents", () => {
 
             return cardDrawnNotReceivedPromise;
         });
-        test.todo("its just to trigger deploy on Railway");
+    });
+    describe("payload validation", () => {
+        test("Should reject a malformed play_cards payload and stay alive", async () => {
+            const errorPromise = new Promise<string>((resolve) => {
+                clientSockets[0].once("error", ({ error }) => resolve(error));
+            });
+
+            clientSockets[0].emit("play_cards", {
+                cardsToPlay: 5,
+            } as unknown as { cardsToPlay: Card[] });
+
+            expect(await errorPromise).toBe(
+                "Validation error: invalid payload"
+            );
+
+            const roomCreatedPromise = new Promise<void>((resolve) => {
+                clientSockets[0].once("room_created", () => resolve());
+            });
+            clientSockets[0].emit("create_room");
+
+            await expect(roomCreatedPromise).resolves.toBeUndefined();
+        });
     });
 });

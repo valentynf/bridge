@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { Request, Response, NextFunction } from "express";
 import z from "zod";
 import { hashPassword, verifyPassword } from "../functions/password.js";
 import { db } from "../db/index.js";
@@ -7,8 +8,22 @@ import { PLAYER_NAME_REGEX } from "../../../shared/validations.js";
 import { eq, or } from "drizzle-orm";
 import { signToken } from "../functions/jwt.js";
 import requireAuth from "../middlewares/requireAuth.js";
+import { createAuthRateLimiter } from "../functions/authRateLimiter.js";
 
 const router = Router();
+
+export const loginLimiter = createAuthRateLimiter(5, 60 * 1000);
+export const registerLimiter = createAuthRateLimiter(5, 60 * 1000);
+
+const limit =
+    (limiter: { check: (ip: string) => boolean }) =>
+    (req: Request, res: Response, next: NextFunction): void => {
+        if (!limiter.check(req.ip ?? "unknown")) {
+            res.status(429).json({ error: "Too many requests" });
+            return;
+        }
+        next();
+    };
 
 const registerSchema = z.object({
     email: z.email(),
@@ -21,7 +36,7 @@ const loginSchema = z.object({
     password: z.string().min(8),
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", limit(loginLimiter), async (req, res) => {
     const parseResult = loginSchema.safeParse(req.body);
     if (!parseResult.success) {
         return res.status(400).json({ error: "Invalid input" });
@@ -29,7 +44,12 @@ router.post("/login", async (req, res) => {
     const { identifier, password } = parseResult.data;
     try {
         const [user] = await db
-            .select()
+            .select({
+                id: users.id,
+                email: users.email,
+                nickname: users.nickname,
+                passwordHash: users.passwordHash,
+            })
             .from(users)
             .where(
                 or(eq(users.email, identifier), eq(users.nickname, identifier))
@@ -64,7 +84,7 @@ router.post("/login", async (req, res) => {
     }
 });
 
-router.post("/register", async (req, res) => {
+router.post("/register", limit(registerLimiter), async (req, res) => {
     const parseResult = registerSchema.safeParse(req.body);
     if (!parseResult.success) {
         return res.status(400).json({ error: "Invalid input" });

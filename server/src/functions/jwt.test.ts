@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { signToken, verifyToken } from "../functions/jwt.js";
+import { signToken, verifyToken } from "./jwt.js";
 
 describe("jwt", () => {
     test("signToken should return non-empty string", () => {

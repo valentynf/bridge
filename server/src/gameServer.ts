@@ -22,14 +22,20 @@ import {
 } from "./functions/game.js";
 import type { Socket } from "socket.io";
 import { reshuffleDeck } from "./functions/deck.js";
-import { ROOM_CODE_REGEX } from "../../shared/validations.js";
-import { createRateLimiter } from "./functions/rateLimiter.js";
+import { createEventsRateLimiter } from "./functions/eventsRateLimiter.js";
+import { safeHandler } from "./functions/safeHandler.js";
+import {
+    declareJackBonusSchema,
+    declareSuitSchema,
+    joinRoomSchema,
+    playCardsSchema,
+} from "./functions/eventSchemas.js";
 import type { SocketData } from "./types/socketio.js";
 
 export class GameServer {
     private rooms: Map<string, LobbyRoom>;
     private customShuffle: ((unshuffledDeck: Card[]) => Card[]) | undefined;
-    private rateLimiter = createRateLimiter(3, 1000);
+    private rateLimiter: ReturnType<typeof createEventsRateLimiter>;
 
     constructor(
         private io: Server<
@@ -41,662 +47,782 @@ export class GameServer {
         options?: {
             customShuffle?: (unshuffledDeck: Card[]) => Card[];
             rooms?: Map<string, LobbyRoom>;
+            rateLimiter?: ReturnType<typeof createEventsRateLimiter>;
         }
     ) {
         this.rooms = options?.rooms ?? new Map();
         this.customShuffle = options?.customShuffle;
+        this.rateLimiter =
+            options?.rateLimiter ?? createEventsRateLimiter(10, 1000);
     }
 
     registerSocketEvents() {
         this.io.on("connection", (socket) => {
             socket.join(socket.data.userId);
-            socket.on("create_room", () => {
-                if (!this.rateLimiter.check(socket.id, "create_room")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-
-                const roomId = generateRoomCode();
-                const roomMembers: LobbyMember[] = [
-                    {
-                        nickname: socket.data.nickname,
-                        id: socket.data.userId,
-                        isReady: false,
-                    },
-                ];
-                const newRoom: LobbyRoom = {
-                    id: roomId,
-                    status: "waiting",
-                    members: roomMembers,
-                    gameState: undefined,
-                };
-                this.rooms.set(roomId, newRoom);
-                socket.emit("room_created", { roomCode: roomId });
-                socket.join(roomId);
-                this.io.to(roomId).emit("room_joined", { roomMembers });
-            });
-            socket.on("join_room", ({ roomCode }) => {
-                if (!this.rateLimiter.check(socket.id, "join_room")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                if (!ROOM_CODE_REGEX.test(roomCode)) {
-                    socket.emit("error", {
-                        error: "Validation error: incorrect player name",
-                    });
-                    return;
-                }
-                const roomToJoin: LobbyRoom | undefined =
-                    this.rooms.get(roomCode);
-                if (!roomToJoin) {
-                    socket.emit("error", {
-                        error: `The room id: ${roomCode} doesn't exist`,
-                    });
-                    return;
-                }
-                const numberOfPlayersInRoom = roomToJoin.members.length;
-                if (roomToJoin.status === "in_progress") {
-                    socket.emit("error", {
-                        error: `The room id: ${roomCode} game is in progress`,
-                    });
-                    return;
-                }
-                if (numberOfPlayersInRoom === MAX_ROOM_SIZE) {
-                    socket.emit("error", {
-                        error: `The room id: ${roomCode} is full`,
-                    });
-                    return;
-                }
-                const newLobbyMember: LobbyMember = {
-                    nickname: socket.data.nickname,
-                    id: socket.data.userId,
-                    isReady: false,
-                };
-                roomToJoin.members.push(newLobbyMember);
-                socket.join(roomCode);
-                this.io.to(roomCode).emit("room_joined", {
-                    roomMembers: roomToJoin.members,
-                });
-            });
-            socket.on("player_ready", () => {
-                if (!this.rateLimiter.check(socket.id, "player_ready")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                const currentRoomCode = [...socket.rooms].filter(
-                    (roomId) =>
-                        roomId !== socket.id && roomId !== socket.data.userId
-                )[0];
-                if (!currentRoomCode) {
-                    socket.emit("error", {
-                        error: `BUG: The player hasn't joined a room`,
-                    });
-                    return;
-                }
-                const currentRoom = this.rooms.get(currentRoomCode);
-                if (!currentRoom) {
-                    socket.emit("error", {
-                        error: `Room id: ${currentRoomCode} does not exist`,
-                    });
-                    return;
-                }
-                const currentRoomMember = currentRoom.members.find(
-                    (roomMember) => roomMember.id === socket.data.userId
-                );
-                if (!currentRoomMember) {
-                    socket.emit("error", {
-                        error: `Player is not a member of the room (BUG: socket.rooms and rooms inconsistency!)`,
-                    });
-                    return;
-                }
-                if (currentRoomMember.isReady) {
-                    socket.emit("error", { error: "Player is already ready!" });
-                    return;
-                }
-                currentRoomMember.isReady = true;
-                const readyPlayers = currentRoom.members.filter(
-                    (member) => member.isReady
-                );
-                this.io.to(currentRoomCode).emit("player_ready_update", {
-                    readyPlayerId: socket.data.userId,
-                    readyPlayers,
-                });
-                const areAllReady: boolean = currentRoom.members.every(
-                    (member) => member.isReady
-                );
-                const isEnoughPlayers =
-                    currentRoom.members.length >= MIN_ROOM_SIZE;
-                if (areAllReady && isEnoughPlayers) {
-                    const dealerIndex = Math.floor(
-                        Math.random() * currentRoom.members.length
-                    );
-                    currentRoom.gameState = generateInitialState(
-                        currentRoom.members,
-                        dealerIndex,
-                        this.customShuffle
-                    );
-                    if (currentRoom.gameState.activePile[0].rank === "6")
-                        currentRoom.gameState.isCoveringRequired = true;
-
-                    const faceUpEffects = countSpecialEffects(
-                        currentRoom.gameState.activePile
-                    );
-                    const affectedPlayerIndex =
-                        (dealerIndex + 1) %
-                        currentRoom.gameState.players.length;
-                    if (faceUpEffects.length > 0) {
-                        const {
-                            updatedDrawPile,
-                            updatedHand,
-                            updatedActivePile,
-                            skipTurn,
-                        } = applyPendingEffects(
-                            currentRoom.gameState.drawPile,
-                            currentRoom.gameState.activePile,
-                            currentRoom.gameState.players[affectedPlayerIndex]
-                                .hand,
-                            faceUpEffects
-                        );
-                        currentRoom.gameState.drawPile = updatedDrawPile;
-                        currentRoom.gameState.activePile = updatedActivePile;
-                        currentRoom.gameState.players[
-                            affectedPlayerIndex
-                        ].hand = updatedHand;
-                        if (skipTurn)
-                            currentRoom.gameState.shouldSkipNextPlayer = true;
-                    }
-                    currentRoom.status = "in_progress";
-                    const { players, activePile, drawPile } =
-                        currentRoom.gameState;
-
-                    const roundPlayers: RoundPlayer[] = players.map(
-                        (player) => ({
-                            nickname: player.nickname,
-                            id: player.id,
-                            score: player.score,
-                        })
-                    );
-
-                    this.io.to(currentRoomCode).emit("game_started");
-
-                    players.forEach(({ id, hand }) => {
-                        this.io.to(id).emit("round_started", {
-                            hand,
-                            activePileTopCard: activePile[0],
-                            drawPileSize: getDrawPileSize(drawPile.length),
-                            dealerIndex,
-                            currentPlayerIndex: dealerIndex,
-                            players: roundPlayers,
-                        });
-                    });
-
-                    if (faceUpEffects.length > 0)
-                        this.io.to(currentRoomCode).emit("effects_applied", {
-                            specialEffects: faceUpEffects,
-                            affectedPlayerIndex,
-                        });
-                }
-            });
-            socket.on("play_cards", ({ cardsToPlay }) => {
-                if (!this.rateLimiter.check(socket.id, "play_cards")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                const gameContext = this.getGameContext(socket);
-                if (!gameContext) {
-                    return;
-                }
-                const { gameState, currentRoomCode } = gameContext;
-                const {
-                    activePile,
-                    drawPile,
-                    currentPlayerIndex,
-                    players,
-                    jackSuit,
-                    isCoveringRequired,
-                    hasActedThisTurn,
-                    isDealerOpening,
-                    isPendingSuitDeclaration,
-                } = gameState;
-                if (socket.data.userId !== players[currentPlayerIndex].id) {
-                    socket.emit("error", {
-                        error: "Illegal play - different player turn",
-                    });
-                    return;
-                }
-                const currentPlayer: GamePlayer = players[currentPlayerIndex];
-                const cardsWithoutSixes: Card[] = cardsToPlay.filter(
-                    (card) => card.rank !== "6"
-                );
-                const onlyPlayedJacks: boolean =
-                    cardsWithoutSixes.length > 0 &&
-                    cardsWithoutSixes.every((card) => card.rank === "J");
-
-                if (isDealerOpening && isPendingSuitDeclaration) {
-                    socket.emit("error", {
-                        error: "Must declare suit before playing",
-                    });
-                    return;
-                }
-                if (
-                    !isDealerOpening &&
-                    hasActedThisTurn &&
-                    !isCoveringRequired &&
-                    !cardsToPlay.every(
-                        (card) => card.rank === activePile[0].rank
-                    )
-                ) {
-                    socket.emit("error", {
-                        error: "You have already acted during this turn",
-                    });
-                    return;
-                }
-                if (cardsToPlay.length === 0) {
-                    socket.emit("error", {
-                        error: `Cannot play empty hand`,
-                    });
-                    return;
-                }
-                const playResults = playCards(
-                    currentPlayer.hand,
-                    cardsToPlay,
-                    activePile,
-                    drawPile,
-                    jackSuit,
-                    isDealerOpening && !isCoveringRequired
-                );
-
-                if (!playResults) {
-                    socket.emit("error", { error: "Illegal play" });
-                    return;
-                }
-
-                const {
-                    updatedHand,
-                    updatedActivePile,
-                    updatedDrawPile,
-                    specialEffects,
-                    needsCover,
-                } = playResults;
-
-                gameState.activePile = updatedActivePile;
-                gameState.drawPile = updatedDrawPile;
-                gameState.players[currentPlayerIndex].hand = updatedHand;
-
-                if (needsCover) {
-                    gameState.isCoveringRequired = true;
-                } else if (gameState.isCoveringRequired) {
-                    gameState.isCoveringRequired = false;
-                    gameState.hasActedThisTurn = true;
-                } else {
-                    gameState.hasActedThisTurn = true;
-                }
-
-                this.io.to(currentRoomCode).emit("cards_played", {
-                    playerId: currentPlayer.id,
-                    cardsPlayed: cardsToPlay,
-                    activePileTopCard: updatedActivePile[0],
-                    handCount: updatedHand.length,
-                });
-
-                socket.emit("hand_update", { updatedHand });
-
-                if (specialEffects.length > 0) {
-                    const affectedPlayerIndex =
-                        (currentPlayerIndex + 1) % players.length;
-                    const {
-                        updatedDrawPile: drawPileAfterEffects,
-                        updatedHand: affectedPlayerHand,
-                        updatedActivePile: activePileAfterEffects,
-                        skipTurn,
-                        reshuffled,
-                    } = applyPendingEffects(
-                        gameState.drawPile,
-                        gameState.activePile,
-                        gameState.players[affectedPlayerIndex].hand,
-                        specialEffects
-                    );
-
-                    if (reshuffled) {
-                        gameState.reshuffleCount++;
-                        this.io.to(currentRoomCode).emit("pile_reshuffled", {
-                            drawPileSize: getDrawPileSize(
-                                drawPileAfterEffects.length
-                            ),
-                            reshuffleMultiplier: gameState.reshuffleCount,
-                        });
-                    }
-                    if (skipTurn) gameState.shouldSkipNextPlayer = true;
+            socket.on(
+                "create_room",
+                this.safe(socket, () => {
                     if (
-                        !(
-                            affectedPlayerHand.length ===
-                            players[affectedPlayerIndex].hand.length
+                        !this.rateLimiter.check(
+                            socket.data.userId,
+                            "create_room"
                         )
                     ) {
-                        gameState.players[affectedPlayerIndex].hand =
-                            affectedPlayerHand;
-                        this.io
-                            .to(players[affectedPlayerIndex].id)
-                            .emit("hand_update", {
-                                updatedHand: affectedPlayerHand,
-                            });
-                    }
-                    gameState.drawPile = drawPileAfterEffects;
-                    gameState.activePile = activePileAfterEffects;
-                    this.io.to(currentRoomCode).emit("effects_applied", {
-                        specialEffects,
-                        affectedPlayerIndex,
-                    });
-                }
-
-                if (updatedHand.length === 0 && !needsCover) {
-                    if (onlyPlayedJacks) {
-                        gameState.pendingJackBonusCount =
-                            cardsWithoutSixes.length;
-                        socket.emit("choose_jack_bonus", {
-                            jackCount: cardsWithoutSixes.length,
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
                         });
                         return;
                     }
+
+                    const roomId = generateRoomCode();
+                    const roomMembers: LobbyMember[] = [
+                        {
+                            nickname: socket.data.nickname,
+                            id: socket.data.userId,
+                            isReady: false,
+                        },
+                    ];
+                    const newRoom: LobbyRoom = {
+                        id: roomId,
+                        status: "waiting",
+                        members: roomMembers,
+                        gameState: undefined,
+                    };
+                    this.rooms.set(roomId, newRoom);
+                    socket.emit("room_created", { roomCode: roomId });
+                    socket.join(roomId);
+                    this.io.to(roomId).emit("room_joined", { roomMembers });
+                })
+            );
+            socket.on(
+                "join_room",
+                this.safe(socket, (payload) => {
+                    if (
+                        !this.rateLimiter.check(socket.data.userId, "join_room")
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const parseResult = joinRoomSchema.safeParse(payload);
+                    if (!parseResult.success) {
+                        socket.emit("error", {
+                            error: "Validation error: invalid payload",
+                        });
+                        return;
+                    }
+                    const { roomCode } = parseResult.data;
+                    const roomToJoin: LobbyRoom | undefined =
+                        this.rooms.get(roomCode);
+                    if (!roomToJoin) {
+                        socket.emit("error", {
+                            error: `The room id: ${roomCode} doesn't exist`,
+                        });
+                        return;
+                    }
+                    const numberOfPlayersInRoom = roomToJoin.members.length;
+                    if (roomToJoin.status === "in_progress") {
+                        socket.emit("error", {
+                            error: `The room id: ${roomCode} game is in progress`,
+                        });
+                        return;
+                    }
+                    if (numberOfPlayersInRoom === MAX_ROOM_SIZE) {
+                        socket.emit("error", {
+                            error: `The room id: ${roomCode} is full`,
+                        });
+                        return;
+                    }
+                    const newLobbyMember: LobbyMember = {
+                        nickname: socket.data.nickname,
+                        id: socket.data.userId,
+                        isReady: false,
+                    };
+                    roomToJoin.members.push(newLobbyMember);
+                    socket.join(roomCode);
+                    this.io.to(roomCode).emit("room_joined", {
+                        roomMembers: roomToJoin.members,
+                    });
+                })
+            );
+            socket.on(
+                "player_ready",
+                this.safe(socket, () => {
+                    if (
+                        !this.rateLimiter.check(
+                            socket.data.userId,
+                            "player_ready"
+                        )
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const currentRoomCode = [...socket.rooms].filter(
+                        (roomId) =>
+                            roomId !== socket.id &&
+                            roomId !== socket.data.userId
+                    )[0];
+                    if (!currentRoomCode) {
+                        socket.emit("error", {
+                            error: `BUG: The player hasn't joined a room`,
+                        });
+                        return;
+                    }
+                    const currentRoom = this.rooms.get(currentRoomCode);
+                    if (!currentRoom) {
+                        socket.emit("error", {
+                            error: `Room id: ${currentRoomCode} does not exist`,
+                        });
+                        return;
+                    }
+                    const currentRoomMember = currentRoom.members.find(
+                        (roomMember) => roomMember.id === socket.data.userId
+                    );
+                    if (!currentRoomMember) {
+                        socket.emit("error", {
+                            error: `Player is not a member of the room (BUG: socket.rooms and rooms inconsistency!)`,
+                        });
+                        return;
+                    }
+                    if (currentRoomMember.isReady) {
+                        socket.emit("error", {
+                            error: "Player is already ready!",
+                        });
+                        return;
+                    }
+                    currentRoomMember.isReady = true;
+                    const readyPlayers = currentRoom.members.filter(
+                        (member) => member.isReady
+                    );
+                    this.io.to(currentRoomCode).emit("player_ready_update", {
+                        readyPlayerId: socket.data.userId,
+                        readyPlayers,
+                    });
+                    const areAllReady: boolean = currentRoom.members.every(
+                        (member) => member.isReady
+                    );
+                    const isEnoughPlayers =
+                        currentRoom.members.length >= MIN_ROOM_SIZE;
+                    if (areAllReady && isEnoughPlayers) {
+                        const dealerIndex = Math.floor(
+                            Math.random() * currentRoom.members.length
+                        );
+                        currentRoom.gameState = generateInitialState(
+                            currentRoom.members,
+                            dealerIndex,
+                            this.customShuffle
+                        );
+                        if (currentRoom.gameState.activePile[0].rank === "6")
+                            currentRoom.gameState.isCoveringRequired = true;
+
+                        const faceUpEffects = countSpecialEffects(
+                            currentRoom.gameState.activePile
+                        );
+                        const affectedPlayerIndex =
+                            (dealerIndex + 1) %
+                            currentRoom.gameState.players.length;
+                        if (faceUpEffects.length > 0) {
+                            const {
+                                updatedDrawPile,
+                                updatedHand,
+                                updatedActivePile,
+                                skipTurn,
+                            } = applyPendingEffects(
+                                currentRoom.gameState.drawPile,
+                                currentRoom.gameState.activePile,
+                                currentRoom.gameState.players[
+                                    affectedPlayerIndex
+                                ].hand,
+                                faceUpEffects
+                            );
+                            currentRoom.gameState.drawPile = updatedDrawPile;
+                            currentRoom.gameState.activePile =
+                                updatedActivePile;
+                            currentRoom.gameState.players[
+                                affectedPlayerIndex
+                            ].hand = updatedHand;
+                            if (skipTurn)
+                                currentRoom.gameState.shouldSkipNextPlayer = true;
+                        }
+                        currentRoom.status = "in_progress";
+                        const { players, activePile, drawPile } =
+                            currentRoom.gameState;
+
+                        const roundPlayers: RoundPlayer[] = players.map(
+                            (player) => ({
+                                nickname: player.nickname,
+                                id: player.id,
+                                score: player.score,
+                            })
+                        );
+
+                        this.io.to(currentRoomCode).emit("game_started");
+
+                        players.forEach(({ id, hand }) => {
+                            this.io.to(id).emit("round_started", {
+                                hand,
+                                activePileTopCard: activePile[0],
+                                drawPileSize: getDrawPileSize(drawPile.length),
+                                dealerIndex,
+                                currentPlayerIndex: dealerIndex,
+                                players: roundPlayers,
+                            });
+                        });
+
+                        if (faceUpEffects.length > 0)
+                            this.io
+                                .to(currentRoomCode)
+                                .emit("effects_applied", {
+                                    specialEffects: faceUpEffects,
+                                    affectedPlayerIndex,
+                                });
+                    }
+                })
+            );
+            socket.on(
+                "play_cards",
+                this.safe(socket, (payload) => {
+                    if (
+                        !this.rateLimiter.check(
+                            socket.data.userId,
+                            "play_cards"
+                        )
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const parseResult = playCardsSchema.safeParse(payload);
+                    if (!parseResult.success) {
+                        socket.emit("error", {
+                            error: "Validation error: invalid payload",
+                        });
+                        return;
+                    }
+                    const { cardsToPlay } = parseResult.data;
+                    const gameContext = this.getGameContext(socket);
+                    if (!gameContext) {
+                        return;
+                    }
+                    const { gameState, currentRoomCode } = gameContext;
+                    const {
+                        activePile,
+                        drawPile,
+                        currentPlayerIndex,
+                        players,
+                        jackSuit,
+                        isCoveringRequired,
+                        hasActedThisTurn,
+                        isDealerOpening,
+                        isPendingSuitDeclaration,
+                    } = gameState;
+                    if (socket.data.userId !== players[currentPlayerIndex].id) {
+                        socket.emit("error", {
+                            error: "Illegal play - different player turn",
+                        });
+                        return;
+                    }
+                    const currentPlayer: GamePlayer =
+                        players[currentPlayerIndex];
+                    const cardsWithoutSixes: Card[] = cardsToPlay.filter(
+                        (card) => card.rank !== "6"
+                    );
+                    const onlyPlayedJacks: boolean =
+                        cardsWithoutSixes.length > 0 &&
+                        cardsWithoutSixes.every((card) => card.rank === "J");
+
+                    if (isDealerOpening && isPendingSuitDeclaration) {
+                        socket.emit("error", {
+                            error: "Must declare suit before playing",
+                        });
+                        return;
+                    }
+                    if (
+                        !isDealerOpening &&
+                        hasActedThisTurn &&
+                        !isCoveringRequired &&
+                        !cardsToPlay.every(
+                            (card) => card.rank === activePile[0].rank
+                        )
+                    ) {
+                        socket.emit("error", {
+                            error: "You have already acted during this turn",
+                        });
+                        return;
+                    }
+                    if (cardsToPlay.length === 0) {
+                        socket.emit("error", {
+                            error: `Cannot play empty hand`,
+                        });
+                        return;
+                    }
+                    const playResults = playCards(
+                        currentPlayer.hand,
+                        cardsToPlay,
+                        activePile,
+                        drawPile,
+                        jackSuit,
+                        isDealerOpening && !isCoveringRequired
+                    );
+
+                    if (!playResults) {
+                        socket.emit("error", { error: "Illegal play" });
+                        return;
+                    }
+
+                    const {
+                        updatedHand,
+                        updatedActivePile,
+                        updatedDrawPile,
+                        specialEffects,
+                        needsCover,
+                    } = playResults;
+
+                    gameState.activePile = updatedActivePile;
+                    gameState.drawPile = updatedDrawPile;
+                    gameState.players[currentPlayerIndex].hand = updatedHand;
+
+                    if (needsCover) {
+                        gameState.isCoveringRequired = true;
+                    } else if (gameState.isCoveringRequired) {
+                        gameState.isCoveringRequired = false;
+                        gameState.hasActedThisTurn = true;
+                    } else {
+                        gameState.hasActedThisTurn = true;
+                    }
+
+                    this.io.to(currentRoomCode).emit("cards_played", {
+                        playerId: currentPlayer.id,
+                        cardsPlayed: cardsToPlay,
+                        activePileTopCard: updatedActivePile[0],
+                        handCount: updatedHand.length,
+                    });
+
+                    socket.emit("hand_update", { updatedHand });
+
+                    if (specialEffects.length > 0) {
+                        const affectedPlayerIndex =
+                            (currentPlayerIndex + 1) % players.length;
+                        const {
+                            updatedDrawPile: drawPileAfterEffects,
+                            updatedHand: affectedPlayerHand,
+                            updatedActivePile: activePileAfterEffects,
+                            skipTurn,
+                            reshuffled,
+                        } = applyPendingEffects(
+                            gameState.drawPile,
+                            gameState.activePile,
+                            gameState.players[affectedPlayerIndex].hand,
+                            specialEffects
+                        );
+
+                        if (reshuffled) {
+                            gameState.reshuffleCount++;
+                            this.io
+                                .to(currentRoomCode)
+                                .emit("pile_reshuffled", {
+                                    drawPileSize: getDrawPileSize(
+                                        drawPileAfterEffects.length
+                                    ),
+                                    reshuffleMultiplier:
+                                        gameState.reshuffleCount,
+                                });
+                        }
+                        if (skipTurn) gameState.shouldSkipNextPlayer = true;
+                        if (
+                            !(
+                                affectedPlayerHand.length ===
+                                players[affectedPlayerIndex].hand.length
+                            )
+                        ) {
+                            gameState.players[affectedPlayerIndex].hand =
+                                affectedPlayerHand;
+                            this.io
+                                .to(players[affectedPlayerIndex].id)
+                                .emit("hand_update", {
+                                    updatedHand: affectedPlayerHand,
+                                });
+                        }
+                        gameState.drawPile = drawPileAfterEffects;
+                        gameState.activePile = activePileAfterEffects;
+                        this.io.to(currentRoomCode).emit("effects_applied", {
+                            specialEffects,
+                            affectedPlayerIndex,
+                        });
+                    }
+
+                    if (updatedHand.length === 0 && !needsCover) {
+                        if (onlyPlayedJacks) {
+                            gameState.pendingJackBonusCount =
+                                cardsWithoutSixes.length;
+                            socket.emit("choose_jack_bonus", {
+                                jackCount: cardsWithoutSixes.length,
+                            });
+                            return;
+                        }
+                        this.handleRoundEnd(
+                            gameState,
+                            currentRoomCode,
+                            currentPlayerIndex
+                        );
+                        return;
+                    }
+
+                    if (gameState.activePile.length > 3) {
+                        const canBridge =
+                            new Set(
+                                gameState.activePile
+                                    .slice(0, 4)
+                                    .map((card) => card.rank)
+                            ).size === 1;
+                        if (canBridge) socket.emit("can_bridge");
+                    }
+                    if (onlyPlayedJacks) {
+                        socket.emit("set_jack_suit");
+                        gameState.isPendingSuitDeclaration = true;
+                    }
+                })
+            );
+            socket.on(
+                "end_turn",
+                this.safe(socket, () => {
+                    if (
+                        !this.rateLimiter.check(socket.data.userId, "end_turn")
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const gameContext = this.getGameContext(socket);
+                    if (!gameContext) {
+                        return;
+                    }
+                    const { gameState, currentRoomCode } = gameContext;
+                    const {
+                        currentPlayerIndex,
+                        players,
+                        shouldSkipNextPlayer,
+                        isPendingSuitDeclaration,
+                        isCoveringRequired,
+                        hasActedThisTurn,
+                        isDealerOpening,
+                    } = gameState;
+
+                    if (socket.data.userId !== players[currentPlayerIndex].id) {
+                        socket.emit("error", {
+                            error: "Illegal play - different player turn",
+                        });
+                        return;
+                    }
+                    if (!hasActedThisTurn && !isDealerOpening) {
+                        socket.emit("error", {
+                            error: "Player has not acted this turn",
+                        });
+                        return;
+                    }
+                    if (
+                        isDealerOpening &&
+                        !hasActedThisTurn &&
+                        gameState.activePile[0].rank === "J"
+                    ) {
+                        gameState.hasActedThisTurn = true;
+                        gameState.isPendingSuitDeclaration = true;
+                        socket.emit("set_jack_suit");
+                        return;
+                    }
+                    if (isCoveringRequired) {
+                        socket.emit("error", {
+                            error: "Must cover six before ending turn",
+                        });
+                        return;
+                    }
+                    if (isPendingSuitDeclaration) {
+                        socket.emit("error", {
+                            error: "Must declare suit before ending the turn",
+                        });
+                        return;
+                    }
+                    const numberOfPlayers = players.length;
+                    const nextPlayerIndex =
+                        (currentPlayerIndex + (shouldSkipNextPlayer ? 2 : 1)) %
+                        numberOfPlayers;
+
+                    gameState.currentPlayerIndex = nextPlayerIndex;
+                    gameState.shouldSkipNextPlayer = false;
+                    gameState.hasActedThisTurn = false;
+                    gameState.isDealerOpening = false;
+
+                    this.io.to(currentRoomCode).emit("turn_started", {
+                        currentPlayerIndex: gameState.currentPlayerIndex,
+                    });
+                })
+            );
+            socket.on(
+                "declare_suit",
+                this.safe(socket, (payload) => {
+                    if (
+                        !this.rateLimiter.check(
+                            socket.data.userId,
+                            "declare_suit"
+                        )
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const parseResult = declareSuitSchema.safeParse(payload);
+                    if (!parseResult.success) {
+                        socket.emit("error", {
+                            error: "Validation error: invalid payload",
+                        });
+                        return;
+                    }
+                    const { suit } = parseResult.data;
+                    const gameContext = this.getGameContext(socket);
+                    if (!gameContext) {
+                        return;
+                    }
+                    const { gameState, currentRoomCode } = gameContext;
+                    const {
+                        players,
+                        currentPlayerIndex,
+                        isPendingSuitDeclaration,
+                    } = gameState;
+                    if (!isPendingSuitDeclaration) {
+                        socket.emit("error", {
+                            error: "No pending suit declaration",
+                        });
+                        return;
+                    }
+                    if (socket.data.userId !== players[currentPlayerIndex].id) {
+                        socket.emit("error", {
+                            error: "Illegal play - different player turn",
+                        });
+                        return;
+                    }
+                    gameState.jackSuit = suit;
+                    gameState.isPendingSuitDeclaration = false;
+                    this.io.to(currentRoomCode).emit("suit_declared", { suit });
+                })
+            );
+            socket.on(
+                "declare_bridge",
+                this.safe(socket, () => {
+                    if (
+                        !this.rateLimiter.check(
+                            socket.data.userId,
+                            "declare_bridge"
+                        )
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const gameContext = this.getGameContext(socket);
+                    if (!gameContext) {
+                        return;
+                    }
+                    const { gameState, currentRoomCode } = gameContext;
+                    const { currentPlayerIndex, activePile, players } =
+                        gameState;
+                    if (socket.data.userId !== players[currentPlayerIndex].id) {
+                        socket.emit("error", {
+                            error: "Illegal play - different player turn",
+                        });
+                        return;
+                    }
+                    const canBridge =
+                        activePile.length >= 4 &&
+                        new Set(activePile.slice(0, 4).map((card) => card.rank))
+                            .size === 1;
+                    if (!canBridge) {
+                        socket.emit("error", {
+                            error: "Not eligible to bridge",
+                        });
+                        return;
+                    }
+
+                    this.io.to(currentRoomCode).emit("bridge_declared");
                     this.handleRoundEnd(
                         gameState,
                         currentRoomCode,
                         currentPlayerIndex
                     );
-                    return;
-                }
+                })
+            );
+            socket.on(
+                "draw_card",
+                this.safe(socket, () => {
+                    if (
+                        !this.rateLimiter.check(socket.data.userId, "draw_card")
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const gameContext = this.getGameContext(socket);
+                    if (!gameContext) {
+                        return;
+                    }
+                    const { gameState, currentRoomCode } = gameContext;
+                    const {
+                        currentPlayerIndex,
+                        hasActedThisTurn,
+                        activePile,
+                        players,
+                        jackSuit,
+                        isCoveringRequired,
+                        isDealerOpening,
+                    } = gameState;
 
-                if (gameState.activePile.length > 3) {
-                    const canBridge =
-                        new Set(
-                            gameState.activePile
-                                .slice(0, 4)
-                                .map((card) => card.rank)
-                        ).size === 1;
-                    if (canBridge) socket.emit("can_bridge");
-                }
-                if (onlyPlayedJacks) {
-                    socket.emit("set_jack_suit");
-                    gameState.isPendingSuitDeclaration = true;
-                }
-            });
-            socket.on("end_turn", () => {
-                if (!this.rateLimiter.check(socket.id, "end_turn")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                const gameContext = this.getGameContext(socket);
-                if (!gameContext) {
-                    return;
-                }
-                const { gameState, currentRoomCode } = gameContext;
-                const {
-                    currentPlayerIndex,
-                    players,
-                    shouldSkipNextPlayer,
-                    isPendingSuitDeclaration,
-                    isCoveringRequired,
-                    hasActedThisTurn,
-                    isDealerOpening,
-                } = gameState;
+                    if (socket.data.userId !== players[currentPlayerIndex].id) {
+                        socket.emit("error", {
+                            error: "Illegal play - different player turn",
+                        });
+                        return;
+                    }
 
-                if (socket.data.userId !== players[currentPlayerIndex].id) {
-                    socket.emit("error", {
-                        error: "Illegal play - different player turn",
-                    });
-                    return;
-                }
-                if (!hasActedThisTurn && !isDealerOpening) {
-                    socket.emit("error", {
-                        error: "Player has not acted this turn",
-                    });
-                    return;
-                }
-                if (
-                    isDealerOpening &&
-                    !hasActedThisTurn &&
-                    gameState.activePile[0].rank === "J"
-                ) {
-                    gameState.hasActedThisTurn = true;
-                    gameState.isPendingSuitDeclaration = true;
-                    socket.emit("set_jack_suit");
-                    return;
-                }
-                if (isCoveringRequired) {
-                    socket.emit("error", {
-                        error: "Must cover six before ending turn",
-                    });
-                    return;
-                }
-                if (isPendingSuitDeclaration) {
-                    socket.emit("error", {
-                        error: "Must declare suit before ending the turn",
-                    });
-                    return;
-                }
-                const numberOfPlayers = players.length;
-                const nextPlayerIndex =
-                    (currentPlayerIndex + (shouldSkipNextPlayer ? 2 : 1)) %
-                    numberOfPlayers;
-
-                gameState.currentPlayerIndex = nextPlayerIndex;
-                gameState.shouldSkipNextPlayer = false;
-                gameState.hasActedThisTurn = false;
-                gameState.isDealerOpening = false;
-
-                this.io.to(currentRoomCode).emit("turn_started", {
-                    currentPlayerIndex: gameState.currentPlayerIndex,
-                });
-            });
-            socket.on("declare_suit", ({ suit }) => {
-                if (!this.rateLimiter.check(socket.id, "declare_suit")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                const gameContext = this.getGameContext(socket);
-                if (!gameContext) {
-                    return;
-                }
-                const { gameState, currentRoomCode } = gameContext;
-                const {
-                    players,
-                    currentPlayerIndex,
-                    isPendingSuitDeclaration,
-                } = gameState;
-                if (!isPendingSuitDeclaration) {
-                    socket.emit("error", {
-                        error: "No pending suit declaration",
-                    });
-                    return;
-                }
-                if (socket.data.userId !== players[currentPlayerIndex].id) {
-                    socket.emit("error", {
-                        error: "Illegal play - different player turn",
-                    });
-                    return;
-                }
-                gameState.jackSuit = suit;
-                gameState.isPendingSuitDeclaration = false;
-                this.io.to(currentRoomCode).emit("suit_declared", { suit });
-            });
-            socket.on("declare_bridge", () => {
-                if (!this.rateLimiter.check(socket.id, "declare_bridge")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                const gameContext = this.getGameContext(socket);
-                if (!gameContext) {
-                    return;
-                }
-                const { gameState, currentRoomCode } = gameContext;
-                const { currentPlayerIndex, activePile, players } = gameState;
-                if (socket.data.userId !== players[currentPlayerIndex].id) {
-                    socket.emit("error", {
-                        error: "Illegal play - different player turn",
-                    });
-                    return;
-                }
-                const canBridge =
-                    activePile.length >= 4 &&
-                    new Set(activePile.slice(0, 4).map((card) => card.rank))
-                        .size === 1;
-                if (!canBridge) {
-                    socket.emit("error", { error: "Not eligible to bridge" });
-                    return;
-                }
-
-                this.io.to(currentRoomCode).emit("bridge_declared");
-                this.handleRoundEnd(
-                    gameState,
-                    currentRoomCode,
-                    currentPlayerIndex
-                );
-            });
-            socket.on("draw_card", () => {
-                if (!this.rateLimiter.check(socket.id, "draw_card")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
-                    });
-                    return;
-                }
-                const gameContext = this.getGameContext(socket);
-                if (!gameContext) {
-                    return;
-                }
-                const { gameState, currentRoomCode } = gameContext;
-                const {
-                    currentPlayerIndex,
-                    hasActedThisTurn,
-                    activePile,
-                    players,
-                    jackSuit,
-                    isCoveringRequired,
-                    isDealerOpening,
-                } = gameState;
-
-                if (socket.data.userId !== players[currentPlayerIndex].id) {
-                    socket.emit("error", {
-                        error: "Illegal play - different player turn",
-                    });
-                    return;
-                }
-
-                if (isDealerOpening && !isCoveringRequired) {
-                    socket.emit("error", {
-                        error: "You cannot draw cards during first dealer turn",
-                    });
-                    return;
-                }
-                if (hasActedThisTurn && !isCoveringRequired) {
-                    socket.emit("error", {
-                        error: "You have already acted during this turn",
-                    });
-                    return;
-                }
-                const hasPlayableCards = checkCanPlay(
-                    activePile[0],
-                    players[currentPlayerIndex].hand,
-                    jackSuit
-                );
-                if (hasPlayableCards) {
-                    socket.emit("error", {
-                        error: "You can already play cards",
-                    });
-                    return;
-                }
-                let topDrawPileCard = gameState.drawPile.shift();
-                if (!topDrawPileCard) {
-                    const { updatedActivePile, updatedDrawPile } =
-                        reshuffleDeck(gameState.activePile);
-                    gameState.reshuffleCount++;
-                    this.io.to(currentRoomCode).emit("pile_reshuffled", {
-                        drawPileSize: getDrawPileSize(updatedDrawPile.length),
-                        reshuffleMultiplier: gameState.reshuffleCount,
-                    });
-
-                    gameState.activePile = updatedActivePile;
-                    gameState.drawPile = updatedDrawPile;
-                    topDrawPileCard = gameState.drawPile.shift();
-                    if (!topDrawPileCard) return;
-                }
-                gameState.players[currentPlayerIndex].hand.push(
-                    topDrawPileCard
-                );
-
-                const updatedHand: Card[] =
-                    gameState.players[currentPlayerIndex].hand;
-                if (
-                    !isCoveringRequired &&
-                    !checkCanPlay(
-                        gameState.activePile[0],
-                        updatedHand,
+                    if (isDealerOpening && !isCoveringRequired) {
+                        socket.emit("error", {
+                            error: "You cannot draw cards during first dealer turn",
+                        });
+                        return;
+                    }
+                    if (hasActedThisTurn && !isCoveringRequired) {
+                        socket.emit("error", {
+                            error: "You have already acted during this turn",
+                        });
+                        return;
+                    }
+                    const hasPlayableCards = checkCanPlay(
+                        activePile[0],
+                        players[currentPlayerIndex].hand,
                         jackSuit
-                    )
-                )
-                    gameState.hasActedThisTurn = true;
+                    );
+                    if (hasPlayableCards) {
+                        socket.emit("error", {
+                            error: "You can already play cards",
+                        });
+                        return;
+                    }
+                    let topDrawPileCard = gameState.drawPile.shift();
+                    if (!topDrawPileCard) {
+                        const { updatedActivePile, updatedDrawPile } =
+                            reshuffleDeck(gameState.activePile);
+                        gameState.reshuffleCount++;
+                        this.io.to(currentRoomCode).emit("pile_reshuffled", {
+                            drawPileSize: getDrawPileSize(
+                                updatedDrawPile.length
+                            ),
+                            reshuffleMultiplier: gameState.reshuffleCount,
+                        });
 
-                this.io.to(currentRoomCode).emit("card_drawn", {
-                    playerId: socket.data.userId,
-                    drawPileSize: getDrawPileSize(gameState.drawPile.length),
-                    handCount: updatedHand.length,
-                });
-                socket.emit("hand_update", { updatedHand });
-            });
-            socket.on("declare_jack_bonus", ({ option }) => {
-                if (!this.rateLimiter.check(socket.id, "declare_jack_bonus")) {
-                    socket.emit("error", {
-                        error: "Event sending rate limit reached, wait for a moment",
+                        gameState.activePile = updatedActivePile;
+                        gameState.drawPile = updatedDrawPile;
+                        topDrawPileCard = gameState.drawPile.shift();
+                        if (!topDrawPileCard) return;
+                    }
+                    gameState.players[currentPlayerIndex].hand.push(
+                        topDrawPileCard
+                    );
+
+                    const updatedHand: Card[] =
+                        gameState.players[currentPlayerIndex].hand;
+                    if (
+                        !isCoveringRequired &&
+                        !checkCanPlay(
+                            gameState.activePile[0],
+                            updatedHand,
+                            jackSuit
+                        )
+                    )
+                        gameState.hasActedThisTurn = true;
+
+                    this.io.to(currentRoomCode).emit("card_drawn", {
+                        playerId: socket.data.userId,
+                        drawPileSize: getDrawPileSize(
+                            gameState.drawPile.length
+                        ),
+                        handCount: updatedHand.length,
                     });
-                    return;
-                }
-                const gameContext = this.getGameContext(socket);
-                if (!gameContext) {
-                    return;
-                }
-                const { gameState, currentRoomCode } = gameContext;
-                const { currentPlayerIndex, pendingJackBonusCount, players } =
-                    gameState;
-                if (socket.data.userId !== players[currentPlayerIndex].id) {
-                    socket.emit("error", {
-                        error: "Illegal play - different player turn",
-                    });
-                    return;
-                }
-                if (!pendingJackBonusCount) {
-                    socket.emit("error", {
-                        error: "Illegal play - not eligible to declare jack bonus",
-                    });
-                    return;
-                }
-                const jackEndEffect: JackEndEffect = {
-                    option,
-                    count: pendingJackBonusCount,
-                };
-                gameState.pendingJackBonusCount = undefined;
-                this.handleRoundEnd(
-                    gameState,
-                    currentRoomCode,
-                    currentPlayerIndex,
-                    jackEndEffect
-                );
-            });
-            socket.on("disconnect", () => {
-                this.rateLimiter.clearForSocket(socket.id);
-            });
+                    socket.emit("hand_update", { updatedHand });
+                })
+            );
+            socket.on(
+                "declare_jack_bonus",
+                this.safe(socket, (payload) => {
+                    if (
+                        !this.rateLimiter.check(
+                            socket.data.userId,
+                            "declare_jack_bonus"
+                        )
+                    ) {
+                        socket.emit("error", {
+                            error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const parseResult =
+                        declareJackBonusSchema.safeParse(payload);
+                    if (!parseResult.success) {
+                        socket.emit("error", {
+                            error: "Validation error: invalid payload",
+                        });
+                        return;
+                    }
+                    const { option } = parseResult.data;
+                    const gameContext = this.getGameContext(socket);
+                    if (!gameContext) {
+                        return;
+                    }
+                    const { gameState, currentRoomCode } = gameContext;
+                    const {
+                        currentPlayerIndex,
+                        pendingJackBonusCount,
+                        players,
+                    } = gameState;
+                    if (socket.data.userId !== players[currentPlayerIndex].id) {
+                        socket.emit("error", {
+                            error: "Illegal play - different player turn",
+                        });
+                        return;
+                    }
+                    if (!pendingJackBonusCount) {
+                        socket.emit("error", {
+                            error: "Illegal play - not eligible to declare jack bonus",
+                        });
+                        return;
+                    }
+                    const jackEndEffect: JackEndEffect = {
+                        option,
+                        count: pendingJackBonusCount,
+                    };
+                    gameState.pendingJackBonusCount = undefined;
+                    this.handleRoundEnd(
+                        gameState,
+                        currentRoomCode,
+                        currentPlayerIndex,
+                        jackEndEffect
+                    );
+                })
+            );
+        });
+    }
+
+    private safe(
+        socket: Socket<ClientToServerEvents, ServerToClientEvents>,
+        handler: (payload?: unknown) => void
+    ) {
+        return safeHandler(handler, () => {
+            socket.emit("error", { error: "Something went wrong" });
         });
     }
 

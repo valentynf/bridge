@@ -6,7 +6,7 @@ import {
     countSpecialEffects,
     generateInitialState,
     playCards,
-} from "../functions/game.js";
+} from "./game.js";
 import type {
     BridgeGameState,
     Card,

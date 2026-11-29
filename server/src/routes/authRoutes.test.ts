@@ -1,12 +1,15 @@
 import { describe, beforeEach, afterAll, test, expect } from "vitest";
 import request from "supertest";
 import app from "../app.js";
+import { loginLimiter, registerLimiter } from "./authRoutes.js";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 
 describe("auth routes", () => {
     beforeEach(async () => {
         await db.delete(users);
+        loginLimiter.reset();
+        registerLimiter.reset();
     });
 
     afterAll(async () => {
@@ -158,5 +161,21 @@ describe("auth routes", () => {
         const cookies = response.headers["set-cookie"];
         expect(cookies).toBeDefined();
         expect(cookies[0]).toContain("token=;");
+    });
+
+    test("POST /login — should return 429 after 5 attempts", async () => {
+        const attempt = () =>
+            request(app).post("/api/auth/login").send({
+                identifier: "nobody@test.com",
+                password: "password123",
+            });
+
+        for (let i = 0; i < 5; i++) {
+            expect((await attempt()).status).toBe(401);
+        }
+        const response = await attempt();
+
+        expect(response.status).toBe(429);
+        expect(response.body).toEqual({ error: "Too many requests" });
     });
 });
