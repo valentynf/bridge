@@ -1,15 +1,25 @@
 import type { ClientToServerEvents } from "../../../shared/types.js";
 
-export const createRateLimiter = (maxPerWindow: number, windowMs: number) => {
+export const createEventsRateLimiter = (
+    maxPerWindow: number,
+    windowMs: number
+) => {
     const events = new Map<string, { count: number; windowStart: number }>();
 
     return {
         check: (
-            socketId: string,
+            userId: string,
             eventName: keyof ClientToServerEvents
         ): boolean => {
-            const key = `${socketId}:${eventName}`;
+            const key = `${userId}:${eventName}`;
             const now = Date.now();
+
+            for (const [entryKey, entry] of events) {
+                if (now - entry.windowStart > windowMs) {
+                    events.delete(entryKey);
+                }
+            }
+
             const entry = events.get(key);
 
             if (!entry || now - entry.windowStart > windowMs) {
@@ -23,12 +33,8 @@ export const createRateLimiter = (maxPerWindow: number, windowMs: number) => {
             entry.count++;
             return true;
         },
-        clearForSocket: (socketId: string): void => {
-            for (const key of events.keys()) {
-                if (key.startsWith(`${socketId}:`)) {
-                    events.delete(key);
-                }
-            }
+        reset: (): void => {
+            events.clear();
         },
     };
 };

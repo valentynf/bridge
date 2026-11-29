@@ -28,6 +28,7 @@ import { users } from "../db/schema.js";
 import { signToken } from "../functions/jwt.js";
 import type { InferSelectModel } from "drizzle-orm";
 import { socketAuth } from "../middlewares/socketAuth.js";
+import { createEventsRateLimiter } from "../functions/eventsRateLimiter.js";
 
 describe("registerSocketEvents", () => {
     let io: Server<
@@ -44,6 +45,7 @@ describe("registerSocketEvents", () => {
         ServerToClientEvents,
         ClientToServerEvents
     >[] = [];
+    const rateLimiter = createEventsRateLimiter(10, 1000);
     const mathRandomSpy = vi.spyOn(Math, "random");
     let predictableDeck: Card[] | undefined = undefined;
     const predictableShuffleDeck = (unshuffledDeck: Card[]): Card[] => {
@@ -63,6 +65,7 @@ describe("registerSocketEvents", () => {
         gameServer = new GameServer(io, {
             customShuffle: predictableShuffleDeck,
             rooms,
+            rateLimiter,
         });
 
         await db.delete(users);
@@ -132,6 +135,7 @@ describe("registerSocketEvents", () => {
     });
 
     afterEach(() => {
+        rateLimiter.reset();
         return new Promise<void>((resolve) => {
             clientSockets.forEach((clientSocket) => {
                 clientSocket.removeAllListeners();
@@ -140,7 +144,6 @@ describe("registerSocketEvents", () => {
             rooms.forEach((_, roomId) => io.socketsLeave(roomId));
             rooms.clear();
 
-            // reconnecting same sockets thus clearing the data in events Map so we don't hit rate limit in tests unwillingly
             clientSockets.forEach((clientSocket) => clientSocket.connect());
             Promise.all(
                 clientSockets.map(
@@ -3379,6 +3382,5 @@ describe("registerSocketEvents", () => {
 
             return cardDrawnNotReceivedPromise;
         });
-        test.todo("its just to trigger deploy on Railway");
     });
 });

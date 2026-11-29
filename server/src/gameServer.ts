@@ -23,13 +23,13 @@ import {
 import type { Socket } from "socket.io";
 import { reshuffleDeck } from "./functions/deck.js";
 import { ROOM_CODE_REGEX } from "../../shared/validations.js";
-import { createRateLimiter } from "./functions/rateLimiter.js";
+import { createEventsRateLimiter } from "./functions/eventsRateLimiter.js";
 import type { SocketData } from "./types/socketio.js";
 
 export class GameServer {
     private rooms: Map<string, LobbyRoom>;
     private customShuffle: ((unshuffledDeck: Card[]) => Card[]) | undefined;
-    private rateLimiter = createRateLimiter(3, 1000);
+    private rateLimiter: ReturnType<typeof createEventsRateLimiter>;
 
     constructor(
         private io: Server<
@@ -41,17 +41,22 @@ export class GameServer {
         options?: {
             customShuffle?: (unshuffledDeck: Card[]) => Card[];
             rooms?: Map<string, LobbyRoom>;
+            rateLimiter?: ReturnType<typeof createEventsRateLimiter>;
         }
     ) {
         this.rooms = options?.rooms ?? new Map();
         this.customShuffle = options?.customShuffle;
+        this.rateLimiter =
+            options?.rateLimiter ?? createEventsRateLimiter(10, 1000);
     }
 
     registerSocketEvents() {
         this.io.on("connection", (socket) => {
             socket.join(socket.data.userId);
             socket.on("create_room", () => {
-                if (!this.rateLimiter.check(socket.id, "create_room")) {
+                if (
+                    !this.rateLimiter.check(socket.data.userId, "create_room")
+                ) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -78,7 +83,7 @@ export class GameServer {
                 this.io.to(roomId).emit("room_joined", { roomMembers });
             });
             socket.on("join_room", ({ roomCode }) => {
-                if (!this.rateLimiter.check(socket.id, "join_room")) {
+                if (!this.rateLimiter.check(socket.data.userId, "join_room")) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -123,7 +128,9 @@ export class GameServer {
                 });
             });
             socket.on("player_ready", () => {
-                if (!this.rateLimiter.check(socket.id, "player_ready")) {
+                if (
+                    !this.rateLimiter.check(socket.data.userId, "player_ready")
+                ) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -244,7 +251,7 @@ export class GameServer {
                 }
             });
             socket.on("play_cards", ({ cardsToPlay }) => {
-                if (!this.rateLimiter.check(socket.id, "play_cards")) {
+                if (!this.rateLimiter.check(socket.data.userId, "play_cards")) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -429,7 +436,7 @@ export class GameServer {
                 }
             });
             socket.on("end_turn", () => {
-                if (!this.rateLimiter.check(socket.id, "end_turn")) {
+                if (!this.rateLimiter.check(socket.data.userId, "end_turn")) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -499,7 +506,9 @@ export class GameServer {
                 });
             });
             socket.on("declare_suit", ({ suit }) => {
-                if (!this.rateLimiter.check(socket.id, "declare_suit")) {
+                if (
+                    !this.rateLimiter.check(socket.data.userId, "declare_suit")
+                ) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -532,7 +541,12 @@ export class GameServer {
                 this.io.to(currentRoomCode).emit("suit_declared", { suit });
             });
             socket.on("declare_bridge", () => {
-                if (!this.rateLimiter.check(socket.id, "declare_bridge")) {
+                if (
+                    !this.rateLimiter.check(
+                        socket.data.userId,
+                        "declare_bridge"
+                    )
+                ) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -567,7 +581,7 @@ export class GameServer {
                 );
             });
             socket.on("draw_card", () => {
-                if (!this.rateLimiter.check(socket.id, "draw_card")) {
+                if (!this.rateLimiter.check(socket.data.userId, "draw_card")) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -657,7 +671,12 @@ export class GameServer {
                 socket.emit("hand_update", { updatedHand });
             });
             socket.on("declare_jack_bonus", ({ option }) => {
-                if (!this.rateLimiter.check(socket.id, "declare_jack_bonus")) {
+                if (
+                    !this.rateLimiter.check(
+                        socket.data.userId,
+                        "declare_jack_bonus"
+                    )
+                ) {
                     socket.emit("error", {
                         error: "Event sending rate limit reached, wait for a moment",
                     });
@@ -693,9 +712,6 @@ export class GameServer {
                     currentPlayerIndex,
                     jackEndEffect
                 );
-            });
-            socket.on("disconnect", () => {
-                this.rateLimiter.clearForSocket(socket.id);
             });
         });
     }
