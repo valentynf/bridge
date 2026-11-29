@@ -44,7 +44,12 @@ router.post("/login", limit(loginLimiter), async (req, res) => {
     const { identifier, password } = parseResult.data;
     try {
         const [user] = await db
-            .select()
+            .select({
+                id: users.id,
+                email: users.email,
+                nickname: users.nickname,
+                passwordHash: users.passwordHash,
+            })
             .from(users)
             .where(
                 or(eq(users.email, identifier), eq(users.nickname, identifier))

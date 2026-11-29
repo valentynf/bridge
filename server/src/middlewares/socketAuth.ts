@@ -32,7 +32,7 @@ export const socketAuth = async (
     try {
         const { userId } = verifyToken(token);
         const [user] = await db
-            .select()
+            .select({ id: users.id, nickname: users.nickname })
             .from(users)
             .where(eq(users.id, userId));
         if (!user) {
