@@ -2,6 +2,8 @@ import express, { type Application } from "express";
 import authRouter from "./routes/authRoutes.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import { sql } from "drizzle-orm";
+import { db } from "./db/index.js";
 
 const app: Application = express();
 
@@ -15,6 +17,14 @@ app.use(
 );
 app.use(express.json());
 app.use(cookieParser());
+app.get("/health", async (_req, res) => {
+    try {
+        await db.execute(sql`select 1`);
+        res.status(200).json({ status: "ok" });
+    } catch {
+        res.status(503).json({ status: "unavailable" });
+    }
+});
 app.use("/api/auth", authRouter);
 
 export default app;

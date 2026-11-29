@@ -9,7 +9,7 @@ import app from "./app.js";
 import { socketAuth } from "./middlewares/socketAuth.js";
 import type { SocketData } from "./types/socketio.js";
 
-const port: number = 3000;
+const port: number = Number(process.env.PORT) || 3000;
 const server = createServer(app);
 const io = new Server<
     ClientToServerEvents,
