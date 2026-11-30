@@ -60,9 +60,7 @@ describe("BridgeGame", () => {
     });
 
     test("Should render login view on /me reject", () => {
-        expect(
-            container.querySelector('[class*="auth-screen-root"]')
-        ).not.toBeNull();
+        expect(container.querySelector('[class*="auth-root"]')).not.toBeNull();
     });
 
     test("Should render menu on /me success", async () => {
@@ -95,9 +93,7 @@ describe("BridgeGame", () => {
         });
 
         expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
-        expect(
-            container.querySelector('[class*="auth-screen-root"]')
-        ).toBeNull();
+        expect(container.querySelector('[class*="auth-root"]')).toBeNull();
     });
 
     test("Should switch to lobby view and show room code on room_created", () => {
