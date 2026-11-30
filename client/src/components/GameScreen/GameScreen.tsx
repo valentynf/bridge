@@ -154,8 +154,10 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         socket.on("bridge_declared", () => {
             showAnnouncement(`Bridge declared!`);
         });
-        socket.on("score_reset", ({ playerIndex }) => {
-            const name = playersRef.current[playerIndex].nickname;
+        socket.on("score_reset", ({ playerId }) => {
+            const name = playersRef.current.find(
+                (p) => p.id === playerId
+            )!.nickname;
             showAnnouncement(`${name} score got reset!`);
         });
         socket.on("error", ({ error }) => {

@@ -114,11 +114,11 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 
 | Event                | Dir | Audience    | Payload                                                        |
 | -------------------- | --- | ----------- | -------------------------------------------------------------- |
-| `score_reset`        | S→C | all in room | `{ playerIndex }` — player hit exactly 120, score reset to 0   |
+| `score_reset`        | S→C | all in room | `{ playerId }` — player hit exactly 120, score reset to 0      |
 | `choose_jack_bonus`  | S→C | winner only | `{ jackCount }`                                                |
 | `declare_jack_bonus` | C→S | sender      | `{ option: "DOUBLE_ALL" \| "MINUS_20" }`                       |
 | `round_ended`        | S→C | all in room | `{ winnerId, scores[], eliminatedIds[], reshuffleMultiplier }` |
-| `game_over`          | S→C | all in room | `{ finalScores[], winnerIndex }`                               |
+| `game_over`          | S→C | all in room | `{ finalScores[], winnerId }`                                  |
 
 ---
 

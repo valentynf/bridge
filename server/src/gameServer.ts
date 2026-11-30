@@ -882,7 +882,7 @@ export class GameServer {
             if (score === 120) {
                 this.io
                     .to(currentRoomCode)
-                    .emit("score_reset", { playerIndex: index });
+                    .emit("score_reset", { playerId: players[index].id });
                 return 0;
             }
             return score;
@@ -911,12 +911,12 @@ export class GameServer {
         gameState.players = nextRoundPlayers;
 
         if (nextRoundPlayers.length === 1) {
-            const gameWinnerIndex = scores.findIndex(
-                (_, i) => !eliminatedIndexes.includes(i)
-            );
             this.io.to(currentRoomCode).emit("game_over", {
-                finalScores: scores,
-                winnerIndex: gameWinnerIndex,
+                finalScores: players.map((player, index) => ({
+                    playerId: player.id,
+                    score: scores[index],
+                })),
+                winnerId: nextRoundPlayers[0].id,
             });
         } else {
             let highestScore: number = -1;

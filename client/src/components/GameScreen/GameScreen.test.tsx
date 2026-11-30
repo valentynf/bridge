@@ -319,7 +319,7 @@ describe("GameScreen", () => {
 
         test("score_reset should show an announcement", () => {
             act(() => {
-                emitEvent("score_reset", { playerIndex: 2 });
+                emitEvent("score_reset", { playerId: "socket03ghi" });
             });
             screen.getByText("player3rd score got reset!");
         });

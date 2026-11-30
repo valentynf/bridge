@@ -211,8 +211,13 @@ describe("BridgeGame", () => {
         });
         act(() => {
             emitEvent("game_over", {
-                finalScores: [45, 88, 120, 132],
-                winnerIndex: 2,
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 88 },
+                    { playerId: "socket03ghi", score: 120 },
+                    { playerId: "socket04jkl", score: 132 },
+                ],
+                winnerId: "socket03ghi",
             });
         });
 
@@ -234,8 +239,13 @@ describe("BridgeGame", () => {
         });
         act(() => {
             emitEvent("game_over", {
-                finalScores: [45, 88, 120, 132],
-                winnerIndex: 2,
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 88 },
+                    { playerId: "socket03ghi", score: 120 },
+                    { playerId: "socket04jkl", score: 132 },
+                ],
+                winnerId: "socket03ghi",
             });
         });
         screen.getByText("valentyn");
@@ -272,8 +282,13 @@ describe("BridgeGame", () => {
         });
         act(() => {
             emitEvent("game_over", {
-                finalScores: [45, 88, 120, 132],
-                winnerIndex: 2,
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 88 },
+                    { playerId: "socket03ghi", score: 120 },
+                    { playerId: "socket04jkl", score: 132 },
+                ],
+                winnerId: "socket03ghi",
             });
         });
         act(() => {
@@ -297,7 +312,10 @@ describe("BridgeGame", () => {
             });
         });
         act(() => {
-            emitEvent("game_over", { finalScores: [45], winnerIndex: 0 });
+            emitEvent("game_over", {
+                finalScores: [{ playerId: "socket01abc", score: 45 }],
+                winnerId: "socket01abc",
+            });
         });
         act(() => {
             screen.getByRole("button", { name: "Back to Menu" }).click();

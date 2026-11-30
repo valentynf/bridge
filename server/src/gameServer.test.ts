@@ -3048,9 +3048,11 @@ describe("registerSocketEvents", () => {
             const gameEndedPromise = new Promise((res) => {
                 clientSockets[1].once(
                     "game_over",
-                    ({ finalScores, winnerIndex }) => {
-                        expect(winnerIndex).toBe(1);
-                        expect(finalScores).toEqual([130, 0]);
+                    ({ finalScores, winnerId }) => {
+                        expect(winnerId).toBe(insertedUsers[1].id);
+                        expect(finalScores.map((s) => s.score)).toEqual([
+                            130, 0,
+                        ]);
                         res(undefined);
                     }
                 );
