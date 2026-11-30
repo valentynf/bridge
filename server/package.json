@@ -17,6 +17,11 @@
         "db:migrate:prod": "drizzle-kit migrate --config=drizzle.config.prod.ts",
         "db:studio": "drizzle-kit studio"
     },
+    "overrides": {
+        "@esbuild-kit/core-utils": {
+            "esbuild": "^0.25.0"
+        }
+    },
     "devDependencies": {
         "@types/bcryptjs": "^2.4.6",
         "@types/cookie-parser": "^1.4.10",
