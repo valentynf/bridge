@@ -172,18 +172,13 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         );
         socket.on(
             "round_ended",
-            ({
-                winnerIndex,
-                scores,
-                eliminatedIndexes,
-                reshuffleMultiplier,
-            }) => {
-                const winnerName = playersRef.current[winnerIndex].nickname;
-                const eliminatedNames = eliminatedIndexes.map(
-                    (index) => playersRef.current[index].nickname
-                );
-                const playerScores = scores.map((score, index) => ({
-                    nickname: playersRef.current[index].nickname,
+            ({ winnerId, scores, eliminatedIds, reshuffleMultiplier }) => {
+                const getNickname = (playerId: string): string =>
+                    playersRef.current.find((p) => p.id === playerId)!.nickname;
+                const winnerName = getNickname(winnerId);
+                const eliminatedNames = eliminatedIds.map(getNickname);
+                const playerScores = scores.map(({ playerId, score }) => ({
+                    nickname: getNickname(playerId),
                     score,
                 }));
                 setRoundEndData({

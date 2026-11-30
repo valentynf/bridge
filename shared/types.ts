@@ -87,9 +87,9 @@ export interface ServerToClientEvents {
     can_bridge: () => void;
     bridge_declared: () => void;
     round_ended: (payload: {
-        scores: number[];
-        winnerIndex: number;
-        eliminatedIndexes: number[];
+        scores: { playerId: string; score: number }[];
+        winnerId: string;
+        eliminatedIds: string[];
         reshuffleMultiplier: number;
         jackBonus?: JackEndEffect;
     }) => void;

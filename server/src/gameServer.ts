@@ -895,9 +895,12 @@ export class GameServer {
         });
 
         this.io.to(currentRoomCode).emit("round_ended", {
-            scores,
-            winnerIndex,
-            eliminatedIndexes,
+            scores: players.map((player, index) => ({
+                playerId: player.id,
+                score: scores[index],
+            })),
+            winnerId: players[winnerIndex].id,
+            eliminatedIds: eliminatedIndexes.map((index) => players[index].id),
             reshuffleMultiplier: reshuffleCount,
         });
 

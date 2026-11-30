@@ -336,9 +336,14 @@ describe("GameScreen", () => {
 
         test("round_ended event triggers a popup with winner name and scores", () => {
             const roundEndedData = {
-                winnerIndex: 2,
-                scores: [15, 30, 0, 125],
-                eliminatedIndexes: [3],
+                winnerId: "socket03ghi",
+                scores: [
+                    { playerId: "socket01abc", score: 15 },
+                    { playerId: "socket02def", score: 30 },
+                    { playerId: "socket03ghi", score: 0 },
+                    { playerId: "socket04jkl", score: 125 },
+                ],
+                eliminatedIds: ["socket04jkl"],
                 reshuffleMultiplier: 1,
             };
             act(() => {
@@ -358,9 +363,14 @@ describe("GameScreen", () => {
 
         test("End round popup disappears on continue click", () => {
             const roundEndedData = {
-                winnerIndex: 2,
-                scores: [15, 30, 0, 125],
-                eliminatedIndexes: [3],
+                winnerId: "socket03ghi",
+                scores: [
+                    { playerId: "socket01abc", score: 15 },
+                    { playerId: "socket02def", score: 30 },
+                    { playerId: "socket03ghi", score: 0 },
+                    { playerId: "socket04jkl", score: 125 },
+                ],
+                eliminatedIds: ["socket04jkl"],
                 reshuffleMultiplier: 1,
             };
             act(() => {
