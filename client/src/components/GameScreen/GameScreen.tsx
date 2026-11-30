@@ -52,7 +52,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
     const [activePrompt, setActivePrompt] = useState<PromptType>(null);
     const [jackSuit, setJackSuit] = useState<CardSuit | null>(null);
     const [announcements, setAnnouncements] = useState<
-        { id: number; text: string }[]
+        { id: number; text: string; cards?: Card[] }[]
     >([]);
     const [drawPileSize, setDrawPileSize] = useState<DrawPileSize>(
         initialRoundData.drawPileSize
@@ -60,9 +60,9 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
     const [roundEndData, setRoundEndData] = useState<RoundEndData | null>(null);
     const socket = useSocket();
 
-    const showAnnouncement = (text: string) => {
+    const showAnnouncement = (text: string, cards?: Card[]) => {
         const id = Date.now();
-        setAnnouncements((prev) => [...prev, { id, text }]);
+        setAnnouncements((prev) => [...prev, { id, text, cards }]);
         setTimeout(() => {
             setAnnouncements((prev) => prev.filter((a) => a.id !== id));
         }, 2600);
@@ -114,11 +114,10 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 (p) => p.id === data.playerId
             );
             if (!player) return;
-            const cardsText = [...data.cardsPlayed]
-                .reverse()
-                .map((c) => `${c.rank}${getSuitSymbol(c.suit)}`)
-                .join(" ");
-            showAnnouncement(`${player.nickname} played: ${cardsText}`);
+            showAnnouncement(
+                `${player.nickname} played:`,
+                [...data.cardsPlayed].reverse()
+            );
         });
         socket.on("card_drawn", (data) => {
             setPlayers((prev) =>

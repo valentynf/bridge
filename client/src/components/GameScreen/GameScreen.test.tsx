@@ -453,7 +453,40 @@ describe("GameScreen", () => {
                 '[class*="active-pile"]'
             )!;
             expect(activePileContainer.textContent.includes("7 ♣")).toBe(true);
-            screen.getByText("player2nd played: 7♣");
+            screen.getByText("player2nd played:");
+        });
+
+        test("Should render played cards in the announcement", () => {
+            act(() => {
+                emitEvent("cards_played", {
+                    playerId: "socket02def",
+                    handCount: 2,
+                    cardsPlayed: [
+                        { rank: "K", suit: "clubs" },
+                        { rank: "K", suit: "hearts" },
+                        { rank: "K", suit: "spades" },
+                    ],
+                    activePileTopCard: { rank: "K", suit: "clubs" },
+                });
+            });
+            const announcementContainer: HTMLElement = container.querySelector(
+                '[class*="announcement-cards"]'
+            )!;
+            const cards: NodeListOf<Element> =
+                announcementContainer.querySelectorAll('[class*="card-front"]');
+            expect(cards.length).toBe(3);
+            expect(cards[0].textContent.includes("K \u2660")).toBe(true);
+            expect(cards[2].textContent.includes("K \u2663")).toBe(true);
+        });
+
+        test("Should not render cards in a text only announcement", () => {
+            act(() => {
+                emitEvent("bridge_declared");
+            });
+            screen.getByText("Bridge declared!");
+            expect(
+                container.querySelector('[class*="announcement-cards"]')
+            ).toBeNull();
         });
 
         test("Should update opponents hand count", () => {
