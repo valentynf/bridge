@@ -60,9 +60,7 @@ describe("BridgeGame", () => {
     });
 
     test("Should render login view on /me reject", () => {
-        expect(
-            container.querySelector('[class*="auth-screen-root"]')
-        ).not.toBeNull();
+        expect(container.querySelector('[class*="auth-root"]')).not.toBeNull();
     });
 
     test("Should render menu on /me success", async () => {
@@ -95,9 +93,7 @@ describe("BridgeGame", () => {
         });
 
         expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
-        expect(
-            container.querySelector('[class*="auth-screen-root"]')
-        ).toBeNull();
+        expect(container.querySelector('[class*="auth-root"]')).toBeNull();
     });
 
     test("Should switch to lobby view and show room code on room_created", () => {
@@ -215,8 +211,13 @@ describe("BridgeGame", () => {
         });
         act(() => {
             emitEvent("game_over", {
-                finalScores: [45, 88, 120, 132],
-                winnerIndex: 2,
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 88 },
+                    { playerId: "socket03ghi", score: 120 },
+                    { playerId: "socket04jkl", score: 132 },
+                ],
+                winnerId: "socket03ghi",
             });
         });
 
@@ -238,8 +239,13 @@ describe("BridgeGame", () => {
         });
         act(() => {
             emitEvent("game_over", {
-                finalScores: [45, 88, 120, 132],
-                winnerIndex: 2,
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 88 },
+                    { playerId: "socket03ghi", score: 120 },
+                    { playerId: "socket04jkl", score: 132 },
+                ],
+                winnerId: "socket03ghi",
             });
         });
         screen.getByText("valentyn");
@@ -276,8 +282,13 @@ describe("BridgeGame", () => {
         });
         act(() => {
             emitEvent("game_over", {
-                finalScores: [45, 88, 120, 132],
-                winnerIndex: 2,
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 88 },
+                    { playerId: "socket03ghi", score: 120 },
+                    { playerId: "socket04jkl", score: 132 },
+                ],
+                winnerId: "socket03ghi",
             });
         });
         act(() => {
@@ -301,7 +312,10 @@ describe("BridgeGame", () => {
             });
         });
         act(() => {
-            emitEvent("game_over", { finalScores: [45], winnerIndex: 0 });
+            emitEvent("game_over", {
+                finalScores: [{ playerId: "socket01abc", score: 45 }],
+                winnerId: "socket01abc",
+            });
         });
         act(() => {
             screen.getByRole("button", { name: "Back to Menu" }).click();

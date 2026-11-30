@@ -40,6 +40,11 @@ describe("registerSocketEvents", () => {
     let gameServer: GameServer;
     let tokens: string[];
     let insertedUsers: InferSelectModel<typeof users>[];
+    const getScore = (
+        scores: { playerId: string; score: number }[],
+        playerIndex: number
+    ): number | undefined =>
+        scores.find((s) => s.playerId === insertedUsers[playerIndex].id)?.score;
     const rooms: Map<string, LobbyRoom> = new Map<string, LobbyRoom>();
     const clientSockets: ClientSocket<
         ServerToClientEvents,
@@ -1446,14 +1451,18 @@ describe("registerSocketEvents", () => {
                         "round_ended",
                         ({
                             scores,
-                            winnerIndex,
-                            eliminatedIndexes,
+                            winnerId,
+                            eliminatedIds,
                             reshuffleMultiplier,
                         }) => {
-                            expect(scores).toEqual([10, 20, 60, 70]);
-                            expect(eliminatedIndexes).toEqual([]);
+                            expect(scores.map((s) => s.score)).toEqual([
+                                10, 20, 60, 70,
+                            ]);
+                            expect(eliminatedIds).toEqual([]);
                             expect(reshuffleMultiplier).toBe(0);
-                            expect(winnerIndex).toBe(currentPlayerIndex);
+                            expect(winnerId).toBe(
+                                insertedUsers[currentPlayerIndex].id
+                            );
                             res(undefined);
                         }
                     );
@@ -2614,8 +2623,8 @@ describe("registerSocketEvents", () => {
             });
 
             const roundEndedPromise = new Promise((res) => {
-                clientSockets[3].once("round_ended", ({ winnerIndex }) => {
-                    expect(winnerIndex).toBe(currentPlayerIndex);
+                clientSockets[3].once("round_ended", ({ winnerId }) => {
+                    expect(winnerId).toBe(insertedUsers[currentPlayerIndex].id);
                     res(undefined);
                 });
             });
@@ -2769,7 +2778,7 @@ describe("registerSocketEvents", () => {
 
             const roundEndedPromise = new Promise((res) => {
                 clientSockets[3].once("round_ended", ({ scores }) => {
-                    expect(scores[dealerIndex]).toBe(60);
+                    expect(getScore(scores, dealerIndex)).toBe(60);
                     res(undefined);
                 });
             });
@@ -2870,8 +2879,8 @@ describe("registerSocketEvents", () => {
 
             const roundEndedPromise = new Promise((res) => {
                 clientSockets[3].once("round_ended", ({ scores }) => {
-                    expect(scores[dealerIndex]).toBe(60);
-                    expect(scores[currentPlayerIndex]).toBe(70);
+                    expect(getScore(scores, dealerIndex)).toBe(60);
+                    expect(getScore(scores, currentPlayerIndex)).toBe(70);
                     res(undefined);
                 });
             });
@@ -2967,13 +2976,10 @@ describe("registerSocketEvents", () => {
             });
 
             const roundEndedPromise = new Promise((res) => {
-                clientSockets[3].once(
-                    "round_ended",
-                    ({ eliminatedIndexes }) => {
-                        expect(eliminatedIndexes).toEqual([0]);
-                        res(undefined);
-                    }
-                );
+                clientSockets[3].once("round_ended", ({ eliminatedIds }) => {
+                    expect(eliminatedIds).toEqual([insertedUsers[0].id]);
+                    res(undefined);
+                });
             });
 
             const roundStartedPromise = new Promise((res) => {
@@ -3042,9 +3048,11 @@ describe("registerSocketEvents", () => {
             const gameEndedPromise = new Promise((res) => {
                 clientSockets[1].once(
                     "game_over",
-                    ({ finalScores, winnerIndex }) => {
-                        expect(winnerIndex).toBe(1);
-                        expect(finalScores).toEqual([130, 0]);
+                    ({ finalScores, winnerId }) => {
+                        expect(winnerId).toBe(insertedUsers[1].id);
+                        expect(finalScores.map((s) => s.score)).toEqual([
+                            130, 0,
+                        ]);
                         res(undefined);
                     }
                 );

@@ -87,9 +87,9 @@ export interface ServerToClientEvents {
     can_bridge: () => void;
     bridge_declared: () => void;
     round_ended: (payload: {
-        scores: number[];
-        winnerIndex: number;
-        eliminatedIndexes: number[];
+        scores: { playerId: string; score: number }[];
+        winnerId: string;
+        eliminatedIds: string[];
         reshuffleMultiplier: number;
         jackBonus?: JackEndEffect;
     }) => void;
@@ -106,11 +106,11 @@ export interface ServerToClientEvents {
         drawPileSize: DrawPileSize;
         reshuffleMultiplier: number;
     }) => void;
-    score_reset: (payload: { playerIndex: number }) => void;
+    score_reset: (payload: { playerId: string }) => void;
     choose_jack_bonus: (payload: { jackCount: number }) => void;
     game_over: (payload: {
-        finalScores: number[];
-        winnerIndex: number;
+        finalScores: { playerId: string; score: number }[];
+        winnerId: string;
     }) => void;
 }
 

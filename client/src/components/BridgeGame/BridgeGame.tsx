@@ -82,11 +82,13 @@ function BridgeGame() {
         socket.on("game_started", () => {
             setCurrentView("game");
         });
-        socket.on("game_over", ({ finalScores, winnerIndex }) => {
+        socket.on("game_over", ({ finalScores, winnerId }) => {
+            const getNickname = (playerId: string): string =>
+                playersRef.current.find((p) => p.id === playerId)!.nickname;
             setGameOverData({
-                winnerName: playersRef.current[winnerIndex].nickname,
-                finalPlayerScores: finalScores.map((score, index) => ({
-                    nickname: playersRef.current[index].nickname,
+                winnerName: getNickname(winnerId),
+                finalPlayerScores: finalScores.map(({ playerId, score }) => ({
+                    nickname: getNickname(playerId),
                     score,
                 })),
             });

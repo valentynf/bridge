@@ -319,7 +319,7 @@ describe("GameScreen", () => {
 
         test("score_reset should show an announcement", () => {
             act(() => {
-                emitEvent("score_reset", { playerIndex: 2 });
+                emitEvent("score_reset", { playerId: "socket03ghi" });
             });
             screen.getByText("player3rd score got reset!");
         });
@@ -336,9 +336,14 @@ describe("GameScreen", () => {
 
         test("round_ended event triggers a popup with winner name and scores", () => {
             const roundEndedData = {
-                winnerIndex: 2,
-                scores: [15, 30, 0, 125],
-                eliminatedIndexes: [3],
+                winnerId: "socket03ghi",
+                scores: [
+                    { playerId: "socket01abc", score: 15 },
+                    { playerId: "socket02def", score: 30 },
+                    { playerId: "socket03ghi", score: 0 },
+                    { playerId: "socket04jkl", score: 125 },
+                ],
+                eliminatedIds: ["socket04jkl"],
                 reshuffleMultiplier: 1,
             };
             act(() => {
@@ -358,9 +363,14 @@ describe("GameScreen", () => {
 
         test("End round popup disappears on continue click", () => {
             const roundEndedData = {
-                winnerIndex: 2,
-                scores: [15, 30, 0, 125],
-                eliminatedIndexes: [3],
+                winnerId: "socket03ghi",
+                scores: [
+                    { playerId: "socket01abc", score: 15 },
+                    { playerId: "socket02def", score: 30 },
+                    { playerId: "socket03ghi", score: 0 },
+                    { playerId: "socket04jkl", score: 125 },
+                ],
+                eliminatedIds: ["socket04jkl"],
                 reshuffleMultiplier: 1,
             };
             act(() => {
@@ -453,7 +463,40 @@ describe("GameScreen", () => {
                 '[class*="active-pile"]'
             )!;
             expect(activePileContainer.textContent.includes("7 ♣")).toBe(true);
-            screen.getByText("player2nd played: 7♣");
+            screen.getByText("player2nd played:");
+        });
+
+        test("Should render played cards in the announcement", () => {
+            act(() => {
+                emitEvent("cards_played", {
+                    playerId: "socket02def",
+                    handCount: 2,
+                    cardsPlayed: [
+                        { rank: "K", suit: "clubs" },
+                        { rank: "K", suit: "hearts" },
+                        { rank: "K", suit: "spades" },
+                    ],
+                    activePileTopCard: { rank: "K", suit: "clubs" },
+                });
+            });
+            const announcementContainer: HTMLElement = container.querySelector(
+                '[class*="announcement-cards"]'
+            )!;
+            const cards: NodeListOf<Element> =
+                announcementContainer.querySelectorAll('[class*="card-front"]');
+            expect(cards.length).toBe(3);
+            expect(cards[0].textContent.includes("K \u2660")).toBe(true);
+            expect(cards[2].textContent.includes("K \u2663")).toBe(true);
+        });
+
+        test("Should not render cards in a text only announcement", () => {
+            act(() => {
+                emitEvent("bridge_declared");
+            });
+            screen.getByText("Bridge declared!");
+            expect(
+                container.querySelector('[class*="announcement-cards"]')
+            ).toBeNull();
         });
 
         test("Should update opponents hand count", () => {

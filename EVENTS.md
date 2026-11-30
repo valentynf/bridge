@@ -112,13 +112,13 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 
 ## Round & game end
 
-| Event                | Dir | Audience    | Payload                                                               |
-| -------------------- | --- | ----------- | --------------------------------------------------------------------- |
-| `score_reset`        | S→C | all in room | `{ playerIndex }` — player hit exactly 120, score reset to 0          |
-| `choose_jack_bonus`  | S→C | winner only | `{ jackCount }`                                                       |
-| `declare_jack_bonus` | C→S | sender      | `{ option: "DOUBLE_ALL" \| "MINUS_20" }`                              |
-| `round_ended`        | S→C | all in room | `{ winnerIndex, scores[], eliminatedIndexes[], reshuffleMultiplier }` |
-| `game_over`          | S→C | all in room | `{ finalScores[], winnerIndex }`                                      |
+| Event                | Dir | Audience    | Payload                                                        |
+| -------------------- | --- | ----------- | -------------------------------------------------------------- |
+| `score_reset`        | S→C | all in room | `{ playerId }` — player hit exactly 120, score reset to 0      |
+| `choose_jack_bonus`  | S→C | winner only | `{ jackCount }`                                                |
+| `declare_jack_bonus` | C→S | sender      | `{ option: "DOUBLE_ALL" \| "MINUS_20" }`                       |
+| `round_ended`        | S→C | all in room | `{ winnerId, scores[], eliminatedIds[], reshuffleMultiplier }` |
+| `game_over`          | S→C | all in room | `{ finalScores[], winnerId }`                                  |
 
 ---
 
@@ -167,7 +167,7 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 2. Server checks win validity (can't finish on 6)
 3. If winner finished with Jack(s): `choose_jack_bonus` → `declare_jack_bonus`
 4. If any player hit exactly 120: `score_reset` for each (S→C to all)
-5. Server calculates scores → `round_ended` (S→C to all, includes `winnerIndex`)
+5. Server calculates scores → `round_ended` (S→C to all, includes `winnerId`)
 6. Server filters out eliminated players from the array
 7. If players remain: `round_started` (S→C, each player unique — fresh snapshot with updated player list)
 8. If only one player left: `game_over`
