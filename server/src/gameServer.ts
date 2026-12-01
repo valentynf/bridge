@@ -105,7 +105,7 @@ export class GameServer {
                     this.userRooms.set(socket.data.userId, roomId);
                     socket.emit("room_created", { roomCode: roomId });
                     socket.join(roomId);
-                    this.io.to(roomId).emit("room_joined", { roomMembers });
+                    this.io.to(roomId).emit("room_updated", { roomMembers });
                 })
             );
             socket.on(
@@ -166,7 +166,7 @@ export class GameServer {
                     socket.data.roomCode = roomCode;
                     this.userRooms.set(socket.data.userId, roomCode);
                     socket.join(roomCode);
-                    this.io.to(roomCode).emit("room_joined", {
+                    this.io.to(roomCode).emit("room_updated", {
                         roomMembers: roomToJoin.members,
                     });
                 })
@@ -835,6 +835,20 @@ export class GameServer {
                     );
                 })
             );
+            socket.on("disconnect", () => {
+                const { roomCode, userId } = socket.data;
+                if (!roomCode) return;
+                const room = this.rooms.get(roomCode);
+                if (!room || room.status === "in_progress") return;
+                const updatedRoom = this.removeMemberFromRoom(userId);
+                if (!updatedRoom) return;
+                updatedRoom.members.forEach((member) => {
+                    member.isReady = false;
+                });
+                this.io.to(roomCode).emit("room_updated", {
+                    roomMembers: updatedRoom.members,
+                });
+            });
         });
     }
 
@@ -845,6 +859,20 @@ export class GameServer {
         return safeHandler(handler, () => {
             socket.emit("error", { error: "Something went wrong" });
         });
+    }
+
+    private removeMemberFromRoom(userId: string): LobbyRoom | undefined {
+        const roomCode = this.userRooms.get(userId);
+        if (!roomCode) return;
+        this.userRooms.delete(userId);
+        const room = this.rooms.get(roomCode);
+        if (!room) return;
+        room.members = room.members.filter((member) => member.id !== userId);
+        if (room.members.length === 0) {
+            this.rooms.delete(roomCode);
+            return;
+        }
+        return room;
     }
 
     private getGameContext(

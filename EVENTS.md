@@ -25,7 +25,7 @@ Other players never see another player's actual cards. They see `handCount` inst
 | `create_room`         | C→S | sender      | `{ }`                                       |
 | `room_created`        | S→C | sender      | `{ roomCode }`                              |
 | `join_room`           | C→S | sender      | `{ roomCode }`                              |
-| `room_joined`         | S→C | all in room | `{ roomMembers: LobbyMember[] }`            |
+| `room_updated`        | S→C | all in room | `{ roomMembers: LobbyMember[] }`            |
 | `player_ready`        | C→S | sender      | `{ }`                                       |
 | `player_ready_update` | S→C | all in room | `{ readyPlayerId: string, readyPlayers[] }` |
 

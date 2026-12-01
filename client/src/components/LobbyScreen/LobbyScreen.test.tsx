@@ -4,7 +4,6 @@ import LobbyScreen from "./LobbyScreen";
 import type { LobbyMember } from "../../../../shared/types";
 import type { Socket } from "socket.io-client";
 import { SocketContext } from "../../context/SocketContext";
-import userEvent from "@testing-library/user-event";
 import { ToastContextProvider, ToastContext } from "../../context/ToastContext";
 
 describe("LobbyScreen", () => {
@@ -32,6 +31,7 @@ describe("LobbyScreen", () => {
                 <SocketContext.Provider value={mockSocket}>
                     <LobbyScreen
                         roomCode="roomCode"
+                        currentUserId="id1"
                         roomMembers={testMembers}
                     />
                 </SocketContext.Provider>
@@ -48,6 +48,7 @@ describe("LobbyScreen", () => {
                 <SocketContext.Provider value={mockSocket}>
                     <LobbyScreen
                         roomCode="roomCode"
+                        currentUserId="id1"
                         roomMembers={testMembers}
                     />
                 </SocketContext.Provider>
@@ -57,18 +58,36 @@ describe("LobbyScreen", () => {
         expect(mockSocket.emit).toHaveBeenCalledWith("player_ready");
     });
 
-    test("Ready button should be disabled after click", async () => {
+    test("Ready button should be enabled when the player is not ready", () => {
         render(
             <ToastContextProvider>
                 <SocketContext.Provider value={mockSocket}>
                     <LobbyScreen
                         roomCode="roomCode"
+                        currentUserId="id1"
                         roomMembers={testMembers}
                     />
                 </SocketContext.Provider>
             </ToastContextProvider>
         );
-        await userEvent.click(screen.getByRole("button", { name: "Ready" }));
+        expect(screen.getByRole("button", { name: "Ready" })).toBeEnabled();
+    });
+
+    test("Ready button should be disabled when the player is ready", () => {
+        render(
+            <ToastContextProvider>
+                <SocketContext.Provider value={mockSocket}>
+                    <LobbyScreen
+                        roomCode="roomCode"
+                        currentUserId="id1"
+                        roomMembers={[
+                            { ...testMembers[0], isReady: true },
+                            ...testMembers.slice(1),
+                        ]}
+                    />
+                </SocketContext.Provider>
+            </ToastContextProvider>
+        );
         expect(screen.getByRole("button", { name: "Ready" })).toBeDisabled();
     });
 
@@ -78,6 +97,7 @@ describe("LobbyScreen", () => {
                 <SocketContext.Provider value={mockSocket}>
                     <LobbyScreen
                         roomCode="roomCode"
+                        currentUserId="id1"
                         roomMembers={testMembers}
                     />
                 </SocketContext.Provider>

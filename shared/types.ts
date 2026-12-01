@@ -66,7 +66,7 @@ export type RoundStartedPayload = {
 
 export interface ServerToClientEvents {
     room_created: (payload: { roomCode: string }) => void;
-    room_joined: (payload: { roomMembers: LobbyMember[] }) => void;
+    room_updated: (payload: { roomMembers: LobbyMember[] }) => void;
     player_ready_update: (payload: {
         readyPlayerId: string;
         readyPlayers: LobbyMember[];

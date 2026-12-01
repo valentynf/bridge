@@ -66,7 +66,7 @@ function BridgeGame() {
             setRoomCode(roomCode);
             setCurrentView("lobby");
         });
-        socket.on("room_joined", ({ roomMembers }) => {
+        socket.on("room_updated", ({ roomMembers }) => {
             setRoomMembers(roomMembers);
             setCurrentView("lobby");
         });
@@ -104,7 +104,7 @@ function BridgeGame() {
         return () => {
             socket.off("round_started");
             socket.off("room_created");
-            socket.off("room_joined");
+            socket.off("room_updated");
             socket.off("player_ready_update");
             socket.off("game_started");
             socket.off("game_over");
@@ -129,8 +129,12 @@ function BridgeGame() {
                     onLogout={handleLogout}
                 />
             )}
-            {currentView === "lobby" && (
-                <LobbyScreen roomMembers={roomMembers} roomCode={roomCode} />
+            {currentView === "lobby" && currentUser && (
+                <LobbyScreen
+                    roomMembers={roomMembers}
+                    roomCode={roomCode}
+                    currentUserId={currentUser.id}
+                />
             )}
             {currentView === "game" && currentUser && roundStartData && (
                 <GameScreen

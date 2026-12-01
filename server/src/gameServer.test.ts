@@ -175,7 +175,7 @@ describe("registerSocketEvents", () => {
             });
 
             const roomJoinedPromise = new Promise<void>((resolve) => {
-                clientSockets[0].on("room_joined", ({ roomMembers }) => {
+                clientSockets[0].on("room_updated", ({ roomMembers }) => {
                     expect(roomMembers.length).toBe(1);
                     resolve();
                 });
@@ -199,7 +199,7 @@ describe("registerSocketEvents", () => {
     describe("join_room", () => {
         test("Should join room", () => {
             return new Promise<void>((resolve) => {
-                clientSockets[1].on("room_joined", ({ roomMembers }) => {
+                clientSockets[1].on("room_updated", ({ roomMembers }) => {
                     expect(roomMembers.length).toBe(2);
                     expect(
                         roomMembers.every(
@@ -227,7 +227,7 @@ describe("registerSocketEvents", () => {
                     resolve();
                 });
                 clientSockets[0].on("room_created", ({ roomCode }) => {
-                    clientSockets[1].once("room_joined", () => {
+                    clientSockets[1].once("room_updated", () => {
                         clientSockets[1].emit("join_room", { roomCode });
                     });
                     clientSockets[1].emit("join_room", { roomCode });
@@ -253,22 +253,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     clientSockets[4].emit("join_room", {
                         roomCode,
                     });
@@ -354,22 +354,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     clientSockets[0].emit("player_ready");
                 });
                 clientSockets[0].once("player_ready_update", () => {
@@ -401,12 +401,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     mathRandomSpy.mockReturnValue(0.9);
                     clientSockets[0].emit("player_ready");
                     clientSockets[1].emit("player_ready");
@@ -433,22 +433,22 @@ describe("registerSocketEvents", () => {
                             "room_created",
                             (payload) => (roomCode = payload.roomCode)
                         );
-                        clientSockets[0].once("room_joined", () => {
+                        clientSockets[0].once("room_updated", () => {
                             clientSockets[1].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].once("room_updated", () => {
                             clientSockets[2].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[2].once("room_joined", () => {
+                        clientSockets[2].once("room_updated", () => {
                             clientSockets[3].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[3].once("room_joined", () => {
+                        clientSockets[3].once("room_updated", () => {
                             predictableDeck = reverseDealCards([
                                 [
                                     { rank: "6", suit: "diamonds" },
@@ -605,22 +605,22 @@ describe("registerSocketEvents", () => {
                         "room_created",
                         (payload) => (roomCode = payload.roomCode)
                     );
-                    clientSockets[0].once("room_joined", () => {
+                    clientSockets[0].once("room_updated", () => {
                         clientSockets[1].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[1].once("room_joined", () => {
+                    clientSockets[1].once("room_updated", () => {
                         clientSockets[2].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[2].once("room_joined", () => {
+                    clientSockets[2].once("room_updated", () => {
                         clientSockets[3].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[3].once("room_joined", () => {
+                    clientSockets[3].once("room_updated", () => {
                         predictableDeck = reverseDealCards([
                             [
                                 { rank: "6", suit: "diamonds" },
@@ -676,22 +676,22 @@ describe("registerSocketEvents", () => {
                         "room_created",
                         (payload) => (roomCode = payload.roomCode)
                     );
-                    clientSockets[0].once("room_joined", () => {
+                    clientSockets[0].once("room_updated", () => {
                         clientSockets[1].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[1].once("room_joined", () => {
+                    clientSockets[1].once("room_updated", () => {
                         clientSockets[2].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[2].once("room_joined", () => {
+                    clientSockets[2].once("room_updated", () => {
                         clientSockets[3].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[3].once("room_joined", () => {
+                    clientSockets[3].once("room_updated", () => {
                         predictableDeck = reverseDealCards([
                             [
                                 { rank: "8", suit: "diamonds" },
@@ -744,22 +744,22 @@ describe("registerSocketEvents", () => {
                         "room_created",
                         (payload) => (roomCode = payload.roomCode)
                     );
-                    clientSockets[0].once("room_joined", () => {
+                    clientSockets[0].once("room_updated", () => {
                         clientSockets[1].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[1].once("room_joined", () => {
+                    clientSockets[1].once("room_updated", () => {
                         clientSockets[2].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[2].once("room_joined", () => {
+                    clientSockets[2].once("room_updated", () => {
                         clientSockets[3].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[3].once("room_joined", () => {
+                    clientSockets[3].once("room_updated", () => {
                         predictableDeck = reverseDealCards([
                             [
                                 { rank: "7", suit: "diamonds" },
@@ -831,22 +831,22 @@ describe("registerSocketEvents", () => {
                             "room_created",
                             (payload) => (roomCode = payload.roomCode)
                         );
-                        clientSockets[0].once("room_joined", () => {
+                        clientSockets[0].once("room_updated", () => {
                             clientSockets[1].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].once("room_updated", () => {
                             clientSockets[2].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[2].once("room_joined", () => {
+                        clientSockets[2].once("room_updated", () => {
                             clientSockets[3].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[3].once("room_joined", () => {
+                        clientSockets[3].once("room_updated", () => {
                             predictableDeck = reverseDealCards([
                                 [
                                     { rank: "6", suit: "diamonds" },
@@ -1165,10 +1165,10 @@ describe("registerSocketEvents", () => {
                             "room_created",
                             (payload) => (roomCode = payload.roomCode)
                         );
-                        clientSockets[0].once("room_joined", () => {
+                        clientSockets[0].once("room_updated", () => {
                             clientSockets[1].emit("join_room", { roomCode });
                         });
-                        clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].once("room_updated", () => {
                             predictableDeck = reverseDealCards([
                                 [
                                     { rank: "K", suit: "clubs" },
@@ -1249,22 +1249,22 @@ describe("registerSocketEvents", () => {
                             "room_created",
                             (payload) => (roomCode = payload.roomCode)
                         );
-                        clientSockets[0].once("room_joined", () => {
+                        clientSockets[0].once("room_updated", () => {
                             clientSockets[1].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].once("room_updated", () => {
                             clientSockets[2].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[2].once("room_joined", () => {
+                        clientSockets[2].once("room_updated", () => {
                             clientSockets[3].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[3].once("room_joined", () => {
+                        clientSockets[3].once("room_updated", () => {
                             predictableDeck = reverseDealCards([
                                 [
                                     { rank: "6", suit: "diamonds" },
@@ -1528,22 +1528,22 @@ describe("registerSocketEvents", () => {
                             "room_created",
                             (payload) => (roomCode = payload.roomCode)
                         );
-                        clientSockets[0].once("room_joined", () => {
+                        clientSockets[0].once("room_updated", () => {
                             clientSockets[1].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].once("room_updated", () => {
                             clientSockets[2].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[2].once("room_joined", () => {
+                        clientSockets[2].once("room_updated", () => {
                             clientSockets[3].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[3].once("room_joined", () => {
+                        clientSockets[3].once("room_updated", () => {
                             predictableDeck = reverseDealCards([
                                 [
                                     { rank: "6", suit: "diamonds" },
@@ -1618,12 +1618,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "K", suit: "clubs" },
@@ -1670,12 +1670,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "K", suit: "clubs" },
@@ -1736,12 +1736,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "K", suit: "clubs" },
@@ -1789,12 +1789,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "K", suit: "clubs" },
@@ -1843,12 +1843,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     predictableDeck = reverseDealCards(
                         [
                             [
@@ -1911,22 +1911,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards(
                         [
                             [
@@ -1993,22 +1993,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards(
                         [
                             [
@@ -2073,22 +2073,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards(
                         [
                             [
@@ -2184,22 +2184,22 @@ describe("registerSocketEvents", () => {
                             "room_created",
                             (payload) => (roomCode = payload.roomCode)
                         );
-                        clientSockets[0].once("room_joined", () => {
+                        clientSockets[0].once("room_updated", () => {
                             clientSockets[1].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].once("room_updated", () => {
                             clientSockets[2].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[2].once("room_joined", () => {
+                        clientSockets[2].once("room_updated", () => {
                             clientSockets[3].emit("join_room", {
                                 roomCode,
                             });
                         });
-                        clientSockets[3].once("room_joined", () => {
+                        clientSockets[3].once("room_updated", () => {
                             predictableDeck = reverseDealCards(
                                 [
                                     [
@@ -2350,22 +2350,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "6", suit: "diamonds" },
@@ -2420,22 +2420,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards(
                         [
                             [
@@ -2505,22 +2505,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "6", suit: "spades" },
@@ -2597,22 +2597,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "7", suit: "diamonds" },
@@ -2673,22 +2673,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "7", suit: "diamonds" },
@@ -2751,22 +2751,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "7", suit: "diamonds" },
@@ -2844,22 +2844,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     clientSockets[0].once("round_started", (payload) => {
                         const currentRoom = rooms.get(roomCode);
                         if (currentRoom && currentRoom.gameState) {
@@ -2949,22 +2949,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     clientSockets[0].once("round_started", (payload) => {
                         const currentRoom = rooms.get(roomCode);
                         if (currentRoom && currentRoom.gameState) {
@@ -3033,12 +3033,12 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "7", suit: "diamonds" },
@@ -3107,22 +3107,22 @@ describe("registerSocketEvents", () => {
                         "room_created",
                         (payload) => (roomCode = payload.roomCode)
                     );
-                    clientSockets[0].once("room_joined", () => {
+                    clientSockets[0].once("room_updated", () => {
                         clientSockets[1].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[1].once("room_joined", () => {
+                    clientSockets[1].once("room_updated", () => {
                         clientSockets[2].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[2].once("room_joined", () => {
+                    clientSockets[2].once("room_updated", () => {
                         clientSockets[3].emit("join_room", {
                             roomCode,
                         });
                     });
-                    clientSockets[3].once("room_joined", () => {
+                    clientSockets[3].once("room_updated", () => {
                         predictableDeck = reverseDealCards([
                             [
                                 { rank: "6", suit: "diamonds" },
@@ -3218,22 +3218,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "6", suit: "diamonds" },
@@ -3290,22 +3290,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "6", suit: "diamonds" },
@@ -3365,22 +3365,22 @@ describe("registerSocketEvents", () => {
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
                 );
-                clientSockets[0].once("room_joined", () => {
+                clientSockets[0].once("room_updated", () => {
                     clientSockets[1].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[1].once("room_joined", () => {
+                clientSockets[1].once("room_updated", () => {
                     clientSockets[2].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[2].once("room_joined", () => {
+                clientSockets[2].once("room_updated", () => {
                     clientSockets[3].emit("join_room", {
                         roomCode,
                     });
                 });
-                clientSockets[3].once("room_joined", () => {
+                clientSockets[3].once("room_updated", () => {
                     predictableDeck = reverseDealCards([
                         [
                             { rank: "6", suit: "diamonds" },

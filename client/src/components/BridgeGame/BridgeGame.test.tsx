@@ -37,6 +37,21 @@ describe("BridgeGame", () => {
         return container;
     };
 
+    const renderAuthenticated = async (): Promise<HTMLElement> => {
+        cleanup();
+        vi.mocked(mockSocket.on).mockClear();
+        vi.mocked(apiClient.get).mockResolvedValue({
+            data: { id: "1", email: "x@y.com", nickname: "testuser" },
+        });
+        const authenticatedContainer = renderBridgeGame();
+        await waitFor(() => {
+            expect(
+                authenticatedContainer.querySelector('[class*="menu-root"]')
+            ).not.toBeNull();
+        });
+        return authenticatedContainer;
+    };
+
     const emitEvent = (eventName: string, payload?: unknown): void => {
         const emitCallback = vi
             .mocked(mockSocket.on)
@@ -96,7 +111,8 @@ describe("BridgeGame", () => {
         expect(container.querySelector('[class*="auth-root"]')).toBeNull();
     });
 
-    test("Should switch to lobby view and show room code on room_created", () => {
+    test("Should switch to lobby view and show room code on room_created", async () => {
+        container = await renderAuthenticated();
         act(() => {
             emitEvent("room_created", { roomCode: "ABCD" });
         });
@@ -105,9 +121,10 @@ describe("BridgeGame", () => {
         screen.getByText("ABCD");
     });
 
-    test("Should switch to lobby view and show players on room_joined", () => {
+    test("Should switch to lobby view and show players on room_updated", async () => {
+        container = await renderAuthenticated();
         act(() => {
-            emitEvent("room_joined", {
+            emitEvent("room_updated", {
                 roomMembers: [
                     { id: "socket01abc", nickname: "valentyn", isReady: true },
                     {
@@ -124,9 +141,10 @@ describe("BridgeGame", () => {
         screen.getByText("player2nd");
     });
 
-    test("Should mark only the player from player_ready_update as ready", () => {
+    test("Should mark only the player from player_ready_update as ready", async () => {
+        container = await renderAuthenticated();
         act(() => {
-            emitEvent("room_joined", {
+            emitEvent("room_updated", {
                 roomMembers: [
                     { id: "socket01abc", nickname: "valentyn", isReady: false },
                     {
