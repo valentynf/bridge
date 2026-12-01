@@ -312,6 +312,75 @@ describe("registerSocketEvents", () => {
             return errorReceivedPromise;
         });
     });
+    describe("disconnect", () => {
+        test("Should remove the member from the room and notify the rest", () => {
+            return new Promise<void>((resolve) => {
+                let roomCode: string;
+                clientSockets[0].once(
+                    "room_created",
+                    (payload) => (roomCode = payload.roomCode)
+                );
+                clientSockets[0].once("room_updated", () => {
+                    clientSockets[1].emit("join_room", { roomCode });
+                });
+                clientSockets[1].once("room_updated", () => {
+                    clientSockets[0].once("room_updated", ({ roomMembers }) => {
+                        expect(roomMembers.length).toBe(1);
+                        expect(roomMembers[0].id).toBe(insertedUsers[0].id);
+                        resolve();
+                    });
+                    clientSockets[1].disconnect();
+                });
+
+                clientSockets[0].emit("create_room");
+            });
+        });
+        test("Should reset readiness of the remaining members", () => {
+            return new Promise<void>((resolve) => {
+                let roomCode: string;
+                clientSockets[0].once(
+                    "room_created",
+                    (payload) => (roomCode = payload.roomCode)
+                );
+                clientSockets[0].once("room_updated", () => {
+                    clientSockets[1].emit("join_room", { roomCode });
+                });
+                clientSockets[1].once("room_updated", () => {
+                    clientSockets[2].emit("join_room", { roomCode });
+                });
+                clientSockets[2].once("room_updated", () => {
+                    clientSockets[0].emit("player_ready");
+                });
+                clientSockets[0].once("player_ready_update", () => {
+                    clientSockets[0].once("room_updated", ({ roomMembers }) => {
+                        expect(roomMembers.length).toBe(2);
+                        expect(
+                            roomMembers.every(({ isReady }) => !isReady)
+                        ).toBe(true);
+                        resolve();
+                    });
+                    clientSockets[2].disconnect();
+                });
+
+                clientSockets[0].emit("create_room");
+            });
+        });
+        test("Should delete the room when the last member leaves", async () => {
+            const roomCode = await new Promise<string>((resolve) => {
+                clientSockets[0].once("room_created", (payload) =>
+                    resolve(payload.roomCode)
+                );
+                clientSockets[0].emit("create_room");
+            });
+
+            clientSockets[0].disconnect();
+
+            await vi.waitFor(() => {
+                expect(rooms.has(roomCode)).toBe(false);
+                expect(userRooms.has(insertedUsers[0].id)).toBe(false);
+            });
+        });
+    });
     describe("player_ready", () => {
         test("Should generate new game state, fire game_started", () => {
             return new Promise<void>((resolve) => {
@@ -3027,8 +3096,8 @@ describe("registerSocketEvents", () => {
         });
 
         test("Should end game", async () => {
+            let roomCode: string;
             await new Promise<void>((resolve) => {
-                let roomCode: string;
                 clientSockets[0].once(
                     "room_created",
                     (payload) => (roomCode = payload.roomCode)
@@ -3092,7 +3161,11 @@ describe("registerSocketEvents", () => {
                 cardsToPlay: [{ rank: "K", suit: "diamonds" }],
             });
 
-            return gameEndedPromise;
+            await gameEndedPromise;
+
+            expect(rooms.has(roomCode!)).toBe(false);
+            expect(userRooms.has(insertedUsers[0].id)).toBe(false);
+            expect(userRooms.has(insertedUsers[1].id)).toBe(false);
         });
     });
     describe("end_turn", () => {

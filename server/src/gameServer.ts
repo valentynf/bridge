@@ -875,6 +875,17 @@ export class GameServer {
         return room;
     }
 
+    private closeRoom(roomCode: string) {
+        const room = this.rooms.get(roomCode);
+        room?.members.forEach(({ id }) => this.userRooms.delete(id));
+        this.rooms.delete(roomCode);
+        this.io.sockets.sockets.forEach((socket) => {
+            if (socket.data.roomCode !== roomCode) return;
+            socket.data.roomCode = undefined;
+            socket.leave(roomCode);
+        });
+    }
+
     private getGameContext(
         socket: Socket<ClientToServerEvents, ServerToClientEvents>
     ): { currentRoomCode: string; gameState: BridgeGameState } | undefined {
@@ -965,6 +976,7 @@ export class GameServer {
                 })),
                 winnerId: nextRoundPlayers[0].id,
             });
+            this.closeRoom(currentRoomCode);
         } else {
             let highestScore: number = -1;
             let nextDealerIndex: number = 0;
