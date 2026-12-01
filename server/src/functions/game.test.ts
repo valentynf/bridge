@@ -953,10 +953,10 @@ describe("countSpecialEffects", () => {
 
 describe("generateInitialState", () => {
     const fourMembersLobby: LobbyMember[] = [
-        { nickname: "player1", id: "id1", isReady: true },
-        { nickname: "player2", id: "id2", isReady: true },
-        { nickname: "player3", id: "id3", isReady: true },
-        { nickname: "player4", id: "id4", isReady: true },
+        { nickname: "player1", id: "id1", isReady: true, isConnected: true },
+        { nickname: "player2", id: "id2", isReady: true, isConnected: true },
+        { nickname: "player3", id: "id3", isReady: true, isConnected: true },
+        { nickname: "player4", id: "id4", isReady: true, isConnected: true },
     ];
     test("Should have default values, 4 players", () => {
         const initialStateFourPlayers: BridgeGameState = generateInitialState(

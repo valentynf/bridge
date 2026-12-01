@@ -11,7 +11,11 @@ import type {
     ServerToClientEvents,
 } from "../../shared/types.js";
 import { generateRoomCode, getDrawPileSize } from "./functions/utility.js";
-import { MAX_ROOM_SIZE, MIN_ROOM_SIZE } from "../../shared/consts.js";
+import {
+    DISCONNECT_GRACE_MS,
+    MAX_ROOM_SIZE,
+    MIN_ROOM_SIZE,
+} from "../../shared/consts.js";
 import {
     applyPendingEffects,
     checkCanPlay,
@@ -35,6 +39,8 @@ import type { SocketData } from "./types/socketio.js";
 export class GameServer {
     private rooms: Map<string, LobbyRoom>;
     private userRooms: Map<string, string>;
+    private graceTimers: Map<string, NodeJS.Timeout>;
+    private graceMs: number;
     private customShuffle: ((unshuffledDeck: Card[]) => Card[]) | undefined;
     private rateLimiter: ReturnType<typeof createEventsRateLimiter>;
 
@@ -49,11 +55,14 @@ export class GameServer {
             customShuffle?: (unshuffledDeck: Card[]) => Card[];
             rooms?: Map<string, LobbyRoom>;
             userRooms?: Map<string, string>;
+            graceMs?: number;
             rateLimiter?: ReturnType<typeof createEventsRateLimiter>;
         }
     ) {
         this.rooms = options?.rooms ?? new Map();
         this.userRooms = options?.userRooms ?? new Map();
+        this.graceTimers = new Map();
+        this.graceMs = options?.graceMs ?? DISCONNECT_GRACE_MS;
         this.customShuffle = options?.customShuffle;
         this.rateLimiter =
             options?.rateLimiter ?? createEventsRateLimiter(10, 1000);
@@ -92,6 +101,7 @@ export class GameServer {
                             nickname: socket.data.nickname,
                             id: socket.data.userId,
                             isReady: false,
+                            isConnected: true,
                         },
                     ];
                     const newRoom: LobbyRoom = {
@@ -161,6 +171,7 @@ export class GameServer {
                         nickname: socket.data.nickname,
                         id: socket.data.userId,
                         isReady: false,
+                        isConnected: true,
                     };
                     roomToJoin.members.push(newLobbyMember);
                     socket.data.roomCode = roomCode;
@@ -839,7 +850,24 @@ export class GameServer {
                 const { roomCode, userId } = socket.data;
                 if (!roomCode) return;
                 const room = this.rooms.get(roomCode);
-                if (!room || room.status === "in_progress") return;
+                if (!room) return;
+                if (room.status === "in_progress") {
+                    const member = room.members.find(({ id }) => id === userId);
+                    if (!member) return;
+                    member.isConnected = false;
+                    this.io.to(roomCode).emit("player_disconnected", {
+                        playerId: userId,
+                        graceMs: this.graceMs,
+                    });
+                    this.graceTimers.set(
+                        userId,
+                        setTimeout(
+                            () => this.forfeitPlayer(roomCode, userId),
+                            this.graceMs
+                        )
+                    );
+                    return;
+                }
                 const updatedRoom = this.removeMemberFromRoom(userId);
                 if (!updatedRoom) return;
                 updatedRoom.members.forEach((member) => {
@@ -877,7 +905,16 @@ export class GameServer {
 
     private closeRoom(roomCode: string) {
         const room = this.rooms.get(roomCode);
-        room?.members.forEach(({ id }) => this.userRooms.delete(id));
+        if (room) {
+            room.members.forEach(({ id }) => {
+                this.userRooms.delete(id);
+                const timer = this.graceTimers.get(id);
+                if (timer) {
+                    clearTimeout(timer);
+                    this.graceTimers.delete(id);
+                }
+            });
+        }
         this.rooms.delete(roomCode);
         this.io.sockets.sockets.forEach((socket) => {
             if (socket.data.roomCode !== roomCode) return;
@@ -978,55 +1015,84 @@ export class GameServer {
             });
             this.closeRoom(currentRoomCode);
         } else {
-            let highestScore: number = -1;
-            let nextDealerIndex: number = 0;
-            for (let i = 0; i < nextRoundPlayers.length; i++) {
-                if (nextRoundPlayers[i].score > highestScore) {
-                    highestScore = nextRoundPlayers[i].score;
-                    nextDealerIndex = i;
-                } else if (nextRoundPlayers[i].score === highestScore) {
-                    nextDealerIndex = Math.random() > 0.5 ? nextDealerIndex : i;
-                }
+            this.startNextRound(gameState);
+        }
+    }
+
+    private startNextRound(gameState: BridgeGameState) {
+        const nextRoundPlayers = gameState.players;
+        let highestScore: number = -1;
+        let nextDealerIndex: number = 0;
+        for (let i = 0; i < nextRoundPlayers.length; i++) {
+            if (nextRoundPlayers[i].score > highestScore) {
+                highestScore = nextRoundPlayers[i].score;
+                nextDealerIndex = i;
+            } else if (nextRoundPlayers[i].score === highestScore) {
+                nextDealerIndex = Math.random() > 0.5 ? nextDealerIndex : i;
             }
+        }
 
-            Object.assign(
-                gameState,
-                generateInitialState(
-                    nextRoundPlayers.map((player) => ({
-                        nickname: player.nickname,
-                        id: player.id,
-                        isReady: true,
-                    })),
-                    nextDealerIndex,
-                    this.customShuffle
-                )
-            );
-
-            for (let i = 0; i < nextRoundPlayers.length; i++) {
-                gameState.players[i].score = nextRoundPlayers[i].score;
-            }
-
-            if (gameState.activePile[0].rank === "6")
-                gameState.isCoveringRequired = true;
-
-            const roundPlayers: RoundPlayer[] = gameState.players.map(
-                (player) => ({
+        Object.assign(
+            gameState,
+            generateInitialState(
+                nextRoundPlayers.map((player) => ({
                     nickname: player.nickname,
                     id: player.id,
-                    score: player.score,
-                })
-            );
+                    isReady: true,
+                    isConnected: true,
+                })),
+                nextDealerIndex,
+                this.customShuffle
+            )
+        );
 
-            gameState.players.forEach(({ id, hand }) => {
-                this.io.to(id).emit("round_started", {
-                    hand,
-                    activePileTopCard: gameState.activePile[0],
-                    drawPileSize: getDrawPileSize(gameState.drawPile.length),
-                    dealerIndex: gameState.currentDealerIndex,
-                    currentPlayerIndex: gameState.currentDealerIndex,
-                    players: roundPlayers,
-                });
-            });
+        for (let i = 0; i < nextRoundPlayers.length; i++) {
+            gameState.players[i].score = nextRoundPlayers[i].score;
         }
+
+        if (gameState.activePile[0].rank === "6")
+            gameState.isCoveringRequired = true;
+
+        const roundPlayers: RoundPlayer[] = gameState.players.map((player) => ({
+            nickname: player.nickname,
+            id: player.id,
+            score: player.score,
+        }));
+
+        gameState.players.forEach(({ id, hand }) => {
+            this.io.to(id).emit("round_started", {
+                hand,
+                activePileTopCard: gameState.activePile[0],
+                drawPileSize: getDrawPileSize(gameState.drawPile.length),
+                dealerIndex: gameState.currentDealerIndex,
+                currentPlayerIndex: gameState.currentDealerIndex,
+                players: roundPlayers,
+            });
+        });
+    }
+
+    private forfeitPlayer(roomCode: string, userId: string) {
+        this.graceTimers.delete(userId);
+        const room = this.rooms.get(roomCode);
+        if (!room || !room.gameState) return;
+
+        this.io.to(roomCode).emit("player_forfeited", { playerId: userId });
+
+        const { gameState } = room;
+        gameState.players = gameState.players.filter(({ id }) => id !== userId);
+        this.removeMemberFromRoom(userId);
+
+        if (gameState.players.length === 1) {
+            this.io.to(roomCode).emit("game_over", {
+                finalScores: gameState.players.map(({ id, score }) => ({
+                    playerId: id,
+                    score,
+                })),
+                winnerId: gameState.players[0].id,
+            });
+            this.closeRoom(roomCode);
+            return;
+        }
+        this.startNextRound(gameState);
     }
 }

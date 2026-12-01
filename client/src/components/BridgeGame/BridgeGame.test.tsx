@@ -126,11 +126,17 @@ describe("BridgeGame", () => {
         act(() => {
             emitEvent("room_updated", {
                 roomMembers: [
-                    { id: "socket01abc", nickname: "valentyn", isReady: true },
+                    {
+                        id: "socket01abc",
+                        nickname: "valentyn",
+                        isReady: true,
+                        isConnected: true,
+                    },
                     {
                         id: "socket02def",
                         nickname: "player2nd",
                         isReady: false,
+                        isConnected: true,
                     },
                 ],
             });
@@ -146,11 +152,17 @@ describe("BridgeGame", () => {
         act(() => {
             emitEvent("room_updated", {
                 roomMembers: [
-                    { id: "socket01abc", nickname: "valentyn", isReady: false },
+                    {
+                        id: "socket01abc",
+                        nickname: "valentyn",
+                        isReady: false,
+                        isConnected: true,
+                    },
                     {
                         id: "socket02def",
                         nickname: "player2nd",
                         isReady: false,
+                        isConnected: true,
                     },
                 ],
             });
@@ -170,6 +182,7 @@ describe("BridgeGame", () => {
                         id: "socket02def",
                         nickname: "player2nd",
                         isReady: true,
+                        isConnected: true,
                     },
                 ],
             });

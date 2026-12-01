@@ -52,6 +52,7 @@ describe("registerSocketEvents", () => {
         ClientToServerEvents
     >[] = [];
     const rateLimiter = createEventsRateLimiter(10, 1000);
+    const TEST_GRACE_MS = 50;
     const mathRandomSpy = vi.spyOn(Math, "random");
     let predictableDeck: Card[] | undefined = undefined;
     const predictableShuffleDeck = (unshuffledDeck: Card[]): Card[] => {
@@ -72,6 +73,7 @@ describe("registerSocketEvents", () => {
             customShuffle: predictableShuffleDeck,
             rooms,
             userRooms,
+            graceMs: TEST_GRACE_MS,
             rateLimiter,
         });
 
@@ -376,6 +378,143 @@ describe("registerSocketEvents", () => {
             clientSockets[0].disconnect();
 
             await vi.waitFor(() => {
+                expect(rooms.has(roomCode)).toBe(false);
+                expect(userRooms.has(insertedUsers[0].id)).toBe(false);
+            });
+        });
+
+        describe("Mid-game disconnect", () => {
+            let roomCode: string;
+
+            beforeEach(
+                () =>
+                    new Promise<void>((resolve) => {
+                        clientSockets[0].once(
+                            "room_created",
+                            (payload) => (roomCode = payload.roomCode)
+                        );
+                        clientSockets[0].once("room_updated", () => {
+                            clientSockets[1].emit("join_room", {
+                                roomCode,
+                            });
+                        });
+                        clientSockets[1].once("room_updated", () => {
+                            clientSockets[2].emit("join_room", {
+                                roomCode,
+                            });
+                        });
+                        clientSockets[2].once("room_updated", () => {
+                            mathRandomSpy.mockReturnValue(0.1);
+                            clientSockets[0].emit("player_ready");
+                            clientSockets[1].emit("player_ready");
+                            clientSockets[2].emit("player_ready");
+                        });
+                        clientSockets[0].once("round_started", () => resolve());
+
+                        clientSockets[0].emit("create_room");
+                    })
+            );
+
+            test("Should mark the player as disconnected and notify the room", async () => {
+                const disconnectedPromise = new Promise((res) => {
+                    clientSockets[0].once(
+                        "player_disconnected",
+                        ({ playerId, graceMs }) => {
+                            expect(playerId).toBe(insertedUsers[2].id);
+                            expect(graceMs).toBe(TEST_GRACE_MS);
+                            res(undefined);
+                        }
+                    );
+                });
+
+                clientSockets[2].disconnect();
+
+                await disconnectedPromise;
+
+                const currentRoom = rooms.get(roomCode)!;
+                expect(currentRoom.members.length).toBe(3);
+                expect(currentRoom.members[2].isConnected).toBe(false);
+                expect(userRooms.has(insertedUsers[2].id)).toBe(true);
+            });
+
+            test("Should forfeit the player and deal a fresh round when the grace period ends", async () => {
+                rooms
+                    .get(roomCode)!
+                    .gameState!.players.forEach(
+                        (player, index) => (player.score = index * 10)
+                    );
+
+                const forfeitedPromise = new Promise((res) => {
+                    clientSockets[0].once(
+                        "player_forfeited",
+                        ({ playerId }) => {
+                            expect(playerId).toBe(insertedUsers[2].id);
+                            res(undefined);
+                        }
+                    );
+                });
+
+                const roundStartedPromise = new Promise((res) => {
+                    clientSockets[0].once("round_started", ({ players }) => {
+                        expect(players.length).toBe(2);
+                        expect(players.map(({ score }) => score)).toEqual([
+                            0, 10,
+                        ]);
+                        res(undefined);
+                    });
+                });
+
+                clientSockets[2].disconnect();
+
+                await Promise.all([forfeitedPromise, roundStartedPromise]);
+
+                expect(rooms.get(roomCode)!.members.length).toBe(2);
+                expect(userRooms.has(insertedUsers[2].id)).toBe(false);
+            });
+        });
+
+        describe("Mid-game disconnect, two players", () => {
+            let roomCode: string;
+
+            beforeEach(
+                () =>
+                    new Promise<void>((resolve) => {
+                        clientSockets[0].once(
+                            "room_created",
+                            (payload) => (roomCode = payload.roomCode)
+                        );
+                        clientSockets[0].once("room_updated", () => {
+                            clientSockets[1].emit("join_room", {
+                                roomCode,
+                            });
+                        });
+                        clientSockets[1].once("room_updated", () => {
+                            mathRandomSpy.mockReturnValue(0.1);
+                            clientSockets[0].emit("player_ready");
+                            clientSockets[1].emit("player_ready");
+                        });
+                        clientSockets[0].once("round_started", () => resolve());
+
+                        clientSockets[0].emit("create_room");
+                    })
+            );
+
+            test("Should end the game when only one player remains", async () => {
+                const gameOverPromise = new Promise((res) => {
+                    clientSockets[0].once(
+                        "game_over",
+                        ({ finalScores, winnerId }) => {
+                            expect(winnerId).toBe(insertedUsers[0].id);
+                            expect(finalScores.length).toBe(1);
+                            res(undefined);
+                        }
+                    );
+                });
+
+                clientSockets[1].disconnect();
+
+                await gameOverPromise;
+
                 expect(rooms.has(roomCode)).toBe(false);
                 expect(userRooms.has(insertedUsers[0].id)).toBe(false);
             });

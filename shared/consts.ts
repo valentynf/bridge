@@ -30,3 +30,4 @@ export const START_HAND_SIZE = 5;
 export const START_ACTIVE_PILE_SIZE = 1;
 export const MAX_ROOM_SIZE = 4;
 export const MIN_ROOM_SIZE = 2;
+export const DISCONNECT_GRACE_MS = 30_000;

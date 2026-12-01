@@ -46,6 +46,7 @@ export type LobbyMember = {
     nickname: string;
     id: string;
     isReady: boolean;
+    isConnected: boolean;
 };
 
 export type LobbyRoom = {
@@ -72,6 +73,11 @@ export interface ServerToClientEvents {
         readyPlayers: LobbyMember[];
     }) => void;
     error: (payload: { error: string }) => void;
+    player_disconnected: (payload: {
+        playerId: string;
+        graceMs: number;
+    }) => void;
+    player_forfeited: (payload: { playerId: string }) => void;
     round_started: (payload: RoundStartedPayload) => void;
     game_started: () => void;
     cards_played: (payload: {

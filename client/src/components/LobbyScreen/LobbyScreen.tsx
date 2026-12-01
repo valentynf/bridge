@@ -13,8 +13,9 @@ type LobbyProps = {
 function LobbyScreen({ roomMembers, roomCode, currentUserId }: LobbyProps) {
     const socket = useSocket();
     const showToast = useToast();
-    const isReady =
-        roomMembers.find(({ id }) => id === currentUserId)?.isReady ?? false;
+    const isReady = roomMembers.some(
+        ({ id, isReady }) => id === currentUserId && isReady
+    );
 
     const readyClickHandler = () => {
         socket.emit("player_ready");

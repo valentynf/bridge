@@ -14,9 +14,9 @@ describe("LobbyScreen", () => {
     });
 
     const testMembers: LobbyMember[] = [
-        { id: "id1", nickname: "player1", isReady: false },
-        { id: "id2", nickname: "player2", isReady: false },
-        { id: "id3", nickname: "player3", isReady: false },
+        { id: "id1", nickname: "player1", isReady: false, isConnected: true },
+        { id: "id2", nickname: "player2", isReady: false, isConnected: true },
+        { id: "id3", nickname: "player3", isReady: false, isConnected: true },
     ];
 
     afterEach(() => {

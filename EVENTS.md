@@ -122,6 +122,19 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 
 ---
 
+## Disconnects
+
+| Event                 | Dir | Audience    | Payload                 |
+| --------------------- | --- | ----------- | ----------------------- |
+| `player_disconnected` | S→C | all in room | `{ playerId, graceMs }` |
+| `player_forfeited`    | S→C | all in room | `{ playerId }`          |
+
+Fires only while a room is `in_progress`. `graceMs` is how long the server holds the seat. If the player returns in time the game resumes; otherwise `player_forfeited` is broadcast, the current round is voided, and a fresh round starts without them.
+
+`LobbyMember.isConnected` carries the same information as state rather than as a signal, so a client rendering the room later still knows who is missing.
+
+---
+
 ## Errors
 
 | Event   | Dir | Audience    | Payload             |
