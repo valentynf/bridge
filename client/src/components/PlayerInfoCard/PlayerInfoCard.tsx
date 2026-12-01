@@ -8,11 +8,19 @@ function PlayerInfoCard({
     nickname,
     score,
     handCount,
+    isConnected,
     isDealer,
     isCurrentPlayer,
 }: ClientPlayer & { isCurrentPlayer: boolean; isDealer: boolean }) {
     return (
-        <div className={styles["opponent-infocard-root"]}>
+        <div
+            className={[
+                styles["opponent-infocard-root"],
+                !isConnected && styles["offline"],
+            ]
+                .filter(Boolean)
+                .join(" ")}
+        >
             <div
                 className={[
                     styles["opponent-info-container"],

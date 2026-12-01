@@ -46,6 +46,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         initialRoundData.players.map((player) => ({
             ...player,
             handCount: START_HAND_SIZE,
+            isConnected: true,
         }))
     );
     const [cardsToPlay, setCardsToPlay] = useState<Card[]>([]);
@@ -90,6 +91,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 data.players.map((player) => ({
                     ...player,
                     handCount: START_HAND_SIZE,
+                    isConnected: true,
                 }))
             );
             setDrawPileSize(data.drawPileSize);
@@ -160,6 +162,31 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             )!.nickname;
             showAnnouncement(`${name} score got reset!`);
         });
+        socket.on("player_disconnected", ({ playerId }) => {
+            setPlayers((prev) =>
+                prev.map((player) =>
+                    player.id === playerId
+                        ? { ...player, isConnected: false }
+                        : player
+                )
+            );
+            const name = playersRef.current.find(
+                (p) => p.id === playerId
+            )!.nickname;
+            showToast({
+                level: "error",
+                message: `${name} disconnected`,
+            });
+        });
+        socket.on("player_forfeited", ({ playerId }) => {
+            const name = playersRef.current.find(
+                (p) => p.id === playerId
+            )!.nickname;
+            showToast({
+                level: "error",
+                message: `${name} left the game`,
+            });
+        });
         socket.on("error", ({ error }) => {
             showToast({ level: "error", message: error });
         });
@@ -208,6 +235,8 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             socket.off("error");
             socket.off("pile_reshuffled");
             socket.off("round_ended");
+            socket.off("player_disconnected");
+            socket.off("player_forfeited");
         };
     }, [socket, showToast]);
 

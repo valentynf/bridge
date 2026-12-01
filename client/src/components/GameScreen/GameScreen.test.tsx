@@ -334,6 +334,41 @@ describe("GameScreen", () => {
             });
         });
 
+        test("player_disconnected should trigger a toast", () => {
+            act(() => {
+                emitEvent("player_disconnected", {
+                    playerId: "socket02def",
+                    graceMs: 30000,
+                });
+            });
+            expect(mockShowToast).toHaveBeenCalledWith({
+                level: "error",
+                message: "player2nd disconnected",
+            });
+        });
+
+        test("player_disconnected should mark the player card offline", () => {
+            act(() => {
+                emitEvent("player_disconnected", {
+                    playerId: "socket02def",
+                    graceMs: 30000,
+                });
+            });
+            const offlineCard: HTMLElement =
+                container.querySelector('[class*="offline"]')!;
+            within(offlineCard).getByText("player2nd");
+        });
+
+        test("player_forfeited should trigger a toast", () => {
+            act(() => {
+                emitEvent("player_forfeited", { playerId: "socket03ghi" });
+            });
+            expect(mockShowToast).toHaveBeenCalledWith({
+                level: "error",
+                message: "player3rd left the game",
+            });
+        });
+
         test("round_ended event triggers a popup with winner name and scores", () => {
             const roundEndedData = {
                 winnerId: "socket03ghi",

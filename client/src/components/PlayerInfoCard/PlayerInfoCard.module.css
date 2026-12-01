@@ -4,6 +4,7 @@
     align-items: center;
     justify-content: center;
     gap: 12px;
+    position: relative;
 }
 
 .opponent-info-container {
@@ -66,4 +67,18 @@
     color: var(--color-text);
     top: 2px;
     right: 6px;
+}
+
+.offline::before {
+    content: "offline";
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.75);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    color: var(--color-accent);
+    z-index: 1;
 }
