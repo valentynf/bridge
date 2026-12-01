@@ -34,6 +34,7 @@ import type { SocketData } from "./types/socketio.js";
 
 export class GameServer {
     private rooms: Map<string, LobbyRoom>;
+    private userRooms: Map<string, string>;
     private customShuffle: ((unshuffledDeck: Card[]) => Card[]) | undefined;
     private rateLimiter: ReturnType<typeof createEventsRateLimiter>;
 
@@ -47,10 +48,12 @@ export class GameServer {
         options?: {
             customShuffle?: (unshuffledDeck: Card[]) => Card[];
             rooms?: Map<string, LobbyRoom>;
+            userRooms?: Map<string, string>;
             rateLimiter?: ReturnType<typeof createEventsRateLimiter>;
         }
     ) {
         this.rooms = options?.rooms ?? new Map();
+        this.userRooms = options?.userRooms ?? new Map();
         this.customShuffle = options?.customShuffle;
         this.rateLimiter =
             options?.rateLimiter ?? createEventsRateLimiter(10, 1000);
@@ -74,6 +77,15 @@ export class GameServer {
                         return;
                     }
 
+                    const existingRoomCode = this.userRooms.get(
+                        socket.data.userId
+                    );
+                    if (existingRoomCode) {
+                        socket.emit("error", {
+                            error: `You are already in the room: ${existingRoomCode}`,
+                        });
+                        return;
+                    }
                     const roomId = generateRoomCode();
                     const roomMembers: LobbyMember[] = [
                         {
@@ -89,6 +101,8 @@ export class GameServer {
                         gameState: undefined,
                     };
                     this.rooms.set(roomId, newRoom);
+                    socket.data.roomCode = roomId;
+                    this.userRooms.set(socket.data.userId, roomId);
                     socket.emit("room_created", { roomCode: roomId });
                     socket.join(roomId);
                     this.io.to(roomId).emit("room_joined", { roomMembers });
@@ -102,6 +116,15 @@ export class GameServer {
                     ) {
                         socket.emit("error", {
                             error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const existingRoomCode = this.userRooms.get(
+                        socket.data.userId
+                    );
+                    if (existingRoomCode) {
+                        socket.emit("error", {
+                            error: `You are already in the room: ${existingRoomCode}`,
                         });
                         return;
                     }
@@ -140,6 +163,8 @@ export class GameServer {
                         isReady: false,
                     };
                     roomToJoin.members.push(newLobbyMember);
+                    socket.data.roomCode = roomCode;
+                    this.userRooms.set(socket.data.userId, roomCode);
                     socket.join(roomCode);
                     this.io.to(roomCode).emit("room_joined", {
                         roomMembers: roomToJoin.members,
@@ -160,11 +185,7 @@ export class GameServer {
                         });
                         return;
                     }
-                    const currentRoomCode = [...socket.rooms].filter(
-                        (roomId) =>
-                            roomId !== socket.id &&
-                            roomId !== socket.data.userId
-                    )[0];
+                    const currentRoomCode = socket.data.roomCode;
                     if (!currentRoomCode) {
                         socket.emit("error", {
                             error: `BUG: The player hasn't joined a room`,
@@ -183,7 +204,7 @@ export class GameServer {
                     );
                     if (!currentRoomMember) {
                         socket.emit("error", {
-                            error: `Player is not a member of the room (BUG: socket.rooms and rooms inconsistency!)`,
+                            error: `Player is not a member of the room (BUG: socket.data.roomCode and rooms inconsistency!)`,
                         });
                         return;
                     }
@@ -829,9 +850,7 @@ export class GameServer {
     private getGameContext(
         socket: Socket<ClientToServerEvents, ServerToClientEvents>
     ): { currentRoomCode: string; gameState: BridgeGameState } | undefined {
-        const currentRoomCode = [...socket.rooms].filter(
-            (roomId) => roomId !== socket.id && roomId !== socket.data.userId
-        )[0];
+        const currentRoomCode = socket.data.roomCode;
         if (!currentRoomCode) {
             socket.emit("error", {
                 error: `The player hasn't joined any room`,

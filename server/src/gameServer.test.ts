@@ -46,6 +46,7 @@ describe("registerSocketEvents", () => {
     ): number | undefined =>
         scores.find((s) => s.playerId === insertedUsers[playerIndex].id)?.score;
     const rooms: Map<string, LobbyRoom> = new Map<string, LobbyRoom>();
+    const userRooms: Map<string, string> = new Map<string, string>();
     const clientSockets: ClientSocket<
         ServerToClientEvents,
         ClientToServerEvents
@@ -70,6 +71,7 @@ describe("registerSocketEvents", () => {
         gameServer = new GameServer(io, {
             customShuffle: predictableShuffleDeck,
             rooms,
+            userRooms,
             rateLimiter,
         });
 
@@ -148,6 +150,7 @@ describe("registerSocketEvents", () => {
             });
             rooms.forEach((_, roomId) => io.socketsLeave(roomId));
             rooms.clear();
+            userRooms.clear();
 
             clientSockets.forEach((clientSocket) => clientSocket.connect());
             Promise.all(
@@ -180,6 +183,18 @@ describe("registerSocketEvents", () => {
             clientSockets[0].emit("create_room");
             return Promise.all([roomCreatedPromise, roomJoinedPromise]);
         });
+        test("Should receive error, already in a room", () => {
+            return new Promise<void>((resolve) => {
+                clientSockets[0].on("error", ({ error }) => {
+                    expect(error.includes("already in the room")).toBe(true);
+                    resolve();
+                });
+                clientSockets[0].once("room_created", () => {
+                    clientSockets[0].emit("create_room");
+                });
+                clientSockets[0].emit("create_room");
+            });
+        });
     });
     describe("join_room", () => {
         test("Should join room", () => {
@@ -202,6 +217,21 @@ describe("registerSocketEvents", () => {
                     });
                 });
 
+                clientSockets[0].emit("create_room");
+            });
+        });
+        test("Should receive error, already in a room", () => {
+            return new Promise<void>((resolve) => {
+                clientSockets[1].on("error", ({ error }) => {
+                    expect(error.includes("already in the room")).toBe(true);
+                    resolve();
+                });
+                clientSockets[0].on("room_created", ({ roomCode }) => {
+                    clientSockets[1].once("room_joined", () => {
+                        clientSockets[1].emit("join_room", { roomCode });
+                    });
+                    clientSockets[1].emit("join_room", { roomCode });
+                });
                 clientSockets[0].emit("create_room");
             });
         });
