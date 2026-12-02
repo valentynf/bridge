@@ -3,8 +3,8 @@ set -e
 Y='\033[0;33m'
 G='\033[0;32m'
 N='\033[0m'
-start() { printf "%b● %s%b\n" "$Y" "$1" "$N"; }
-ok()    { printf "%b✔ %s%b\n" "$G" "$1" "$N"; }
+start() { printf "%b●%b %s\n" "$Y" "$N" "$1"; }
+ok()    { printf "%b✔%b %s\n" "$G" "$N" "$1"; }
 
 start "typecheck: server"
 (cd server && npx tsc -b)
