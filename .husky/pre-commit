@@ -1,4 +1,13 @@
 set -e
+
+echo "▸ typecheck: server"
+(cd server && npx tsc -b)
+echo "✔ typecheck: server"
+
+echo "▸ typecheck: client"
+(cd client && npx tsc -b)
+echo "✔ typecheck: client"
+
 npx lint-staged
-(cd server && npx tsc -b && npm test)
-(cd client && npx tsc -b && npm test)
+(cd server && npm test)
+(cd client && npm test)
