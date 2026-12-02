@@ -12,6 +12,7 @@ import BridgeGame from "./BridgeGame";
 import { SocketContext } from "../../context/SocketContext";
 import { ToastContext } from "../../context/ToastContext";
 import apiClient from "../../api/apiClient";
+import { AUTH_ERROR_CODE } from "../../../../shared/consts";
 
 vi.mock("../../api/apiClient");
 
@@ -45,9 +46,10 @@ describe("BridgeGame", () => {
         });
         const authenticatedContainer = renderBridgeGame();
         await waitFor(() => {
-            expect(
-                authenticatedContainer.querySelector('[class*="menu-root"]')
-            ).not.toBeNull();
+            screen.getByText("loading...");
+        });
+        act(() => {
+            emitEvent("no_active_room");
         });
         return authenticatedContainer;
     };
@@ -79,17 +81,8 @@ describe("BridgeGame", () => {
     });
 
     test("Should render menu on /me success", async () => {
-        cleanup();
-        vi.mocked(apiClient.get).mockResolvedValue({
-            data: { id: "1", email: "x@y.com", nickname: "testuser" },
-        });
-        container = renderBridgeGame();
-
-        await waitFor(() => {
-            expect(
-                container.querySelector('[class*="menu-root"]')
-            ).not.toBeNull();
-        });
+        container = await renderAuthenticated();
+        expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
     });
 
     test("Should switch to menu view after successful login", async () => {
@@ -105,6 +98,10 @@ describe("BridgeGame", () => {
 
         await act(async () => {
             screen.getByRole("button", { name: "Login" }).click();
+        });
+        screen.getByText("loading...");
+        act(() => {
+            emitEvent("no_active_room");
         });
 
         expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
@@ -196,17 +193,7 @@ describe("BridgeGame", () => {
     });
 
     test("Should switch to game view on game_started", async () => {
-        cleanup();
-        vi.mocked(mockSocket.on).mockClear();
-        vi.mocked(apiClient.get).mockResolvedValue({
-            data: { id: "1", email: "x@y.com", nickname: "testuser" },
-        });
-        container = renderBridgeGame();
-        await waitFor(() =>
-            expect(
-                container.querySelector('[class*="menu-root"]')
-            ).not.toBeNull()
-        );
+        container = await renderAuthenticated();
         act(() => {
             emitEvent("game_started");
         });
@@ -325,17 +312,7 @@ describe("BridgeGame", () => {
     });
 
     test("Should switch to menu view upon clicking Back to Menu button", async () => {
-        cleanup();
-        vi.mocked(mockSocket.on).mockClear();
-        vi.mocked(apiClient.get).mockResolvedValue({
-            data: { id: "1", email: "x@y.com", nickname: "testuser" },
-        });
-        container = renderBridgeGame();
-        await waitFor(() =>
-            expect(
-                container.querySelector('[class*="menu-root"]')
-            ).not.toBeNull()
-        );
+        container = await renderAuthenticated();
         act(() => {
             emitEvent("round_started", {
                 players: [
@@ -357,7 +334,7 @@ describe("BridgeGame", () => {
                 winnerId: "socket03ghi",
             });
         });
-        act(() => {
+        await act(async () => {
             screen.getByRole("button", { name: "Back to Menu" }).click();
         });
         expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
@@ -388,5 +365,128 @@ describe("BridgeGame", () => {
         });
 
         expect(screen.queryByText("ABCD")).toBeNull();
+    });
+
+    test("Should show loading until the server answers", async () => {
+        cleanup();
+        vi.mocked(mockSocket.on).mockClear();
+        vi.mocked(apiClient.get).mockResolvedValue({
+            data: { id: "1", email: "x@y.com", nickname: "testuser" },
+        });
+        container = renderBridgeGame();
+
+        await waitFor(() => {
+            screen.getByText("loading...");
+        });
+        expect(container.querySelector('[class*="menu-root"]')).toBeNull();
+    });
+
+    test("Should reset the room and return to menu on no_active_room", async () => {
+        container = await renderAuthenticated();
+        act(() => {
+            emitEvent("room_created", { roomCode: "ABCD" });
+        });
+        expect(container.querySelector('[class*="lobby-root"]')).not.toBeNull();
+
+        act(() => {
+            emitEvent("no_active_room");
+        });
+        expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
+        expect(screen.queryByText("ABCD")).toBeNull();
+    });
+
+    test("Should bounce to auth view on an auth connect_error", async () => {
+        container = await renderAuthenticated();
+        act(() => {
+            emitEvent("connect_error", {
+                message: "Not authenticated",
+                data: { code: AUTH_ERROR_CODE },
+            });
+        });
+        expect(container.querySelector('[class*="auth-root"]')).not.toBeNull();
+        expect(mockSocket.disconnect).toHaveBeenCalled();
+        expect(mockShowToast).toHaveBeenCalledWith({
+            level: "error",
+            message: "Your session has expired, please log in again",
+        });
+    });
+
+    test("Should only toast on a non-auth connect_error", async () => {
+        container = await renderAuthenticated();
+        act(() => {
+            emitEvent("connect_error", { message: "xhr poll error" });
+        });
+        expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
+        expect(mockShowToast).toHaveBeenCalledWith({
+            level: "error",
+            message: "Connection error: xhr poll error",
+        });
+    });
+
+    test("Should bounce to auth view when the session expired on back to menu", async () => {
+        container = await renderAuthenticated();
+        act(() => {
+            emitEvent("round_started", {
+                players: [
+                    { id: "socket01abc", nickname: "valentyn", score: 0 },
+                    { id: "socket02def", nickname: "player2nd", score: 0 },
+                ],
+            });
+        });
+        act(() => {
+            emitEvent("game_over", {
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 120 },
+                ],
+                winnerId: "socket02def",
+            });
+        });
+        vi.mocked(apiClient.get).mockRejectedValue({
+            response: { status: 401 },
+        });
+
+        await act(async () => {
+            screen.getByRole("button", { name: "Back to Menu" }).click();
+        });
+
+        expect(container.querySelector('[class*="auth-root"]')).not.toBeNull();
+        expect(mockSocket.disconnect).toHaveBeenCalled();
+        expect(mockShowToast).toHaveBeenCalledWith({
+            level: "error",
+            message: "Your session has expired, please log in again",
+        });
+    });
+
+    test("Should return to menu when the session check fails", async () => {
+        container = await renderAuthenticated();
+        act(() => {
+            emitEvent("round_started", {
+                players: [
+                    { id: "socket01abc", nickname: "valentyn", score: 0 },
+                    { id: "socket02def", nickname: "player2nd", score: 0 },
+                ],
+            });
+        });
+        act(() => {
+            emitEvent("game_over", {
+                finalScores: [
+                    { playerId: "socket01abc", score: 45 },
+                    { playerId: "socket02def", score: 120 },
+                ],
+                winnerId: "socket02def",
+            });
+        });
+        vi.mocked(apiClient.get).mockRejectedValue({});
+
+        await act(async () => {
+            screen.getByRole("button", { name: "Back to Menu" }).click();
+        });
+
+        expect(container.querySelector('[class*="menu-root"]')).not.toBeNull();
+        expect(mockShowToast).toHaveBeenCalledWith({
+            level: "error",
+            message: "Could not verify your session",
+        });
     });
 });

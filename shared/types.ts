@@ -91,6 +91,7 @@ export interface ServerToClientEvents {
     player_forfeited: (payload: { playerId: string }) => void;
     player_reconnected: (payload: { playerId: string }) => void;
     state_snapshot: (payload: StateSnapshotPayload) => void;
+    no_active_room: () => void;
     round_started: (payload: RoundStartedPayload) => void;
     game_started: () => void;
     cards_played: (payload: {

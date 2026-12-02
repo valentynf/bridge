@@ -59,6 +59,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         initialRoundData.drawPileSize
     );
     const [roundEndData, setRoundEndData] = useState<RoundEndData | null>(null);
+    const [isReconnecting, setIsReconnecting] = useState<boolean>(false);
     const socket = useSocket();
 
     const showAnnouncement = (text: string, cards?: Card[]) => {
@@ -105,6 +106,10 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             setDrawPileSize(data.drawPileSize);
             setJackSuit(data.jackSuit);
             setActivePrompt(data.pendingPrompt);
+            setIsReconnecting(false);
+        });
+        socket.on("disconnect", () => {
+            setIsReconnecting(true);
         });
         socket.on("turn_started", (data) => {
             setCurrentPlayerIndex(data.currentPlayerIndex);
@@ -248,6 +253,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         return () => {
             socket.off("round_started");
             socket.off("state_snapshot");
+            socket.off("disconnect");
             socket.off("turn_started");
             socket.off("hand_update");
             socket.off("cards_played");
@@ -297,6 +303,11 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
 
     return (
         <div className={styles["gamescreen-root"]}>
+            {isReconnecting && (
+                <GamePrompt>
+                    <h1>reconnecting...</h1>
+                </GamePrompt>
+            )}
             {roundEndData !== null && (
                 <RoundEndPopup
                     onContinueClick={() => {

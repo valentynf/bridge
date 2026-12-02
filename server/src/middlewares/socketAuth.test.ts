@@ -12,6 +12,7 @@ import type {
 import type { SocketData } from "../types/socketio.js";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
+import { AUTH_ERROR_CODE } from "../../../shared/consts.js";
 
 describe("socketAuth", () => {
     let httpServer: HttpServer;
@@ -67,6 +68,9 @@ describe("socketAuth", () => {
             const client: ClientSocket = ioc(`http://localhost:${port}`);
             client.on("connect_error", (err) => {
                 expect(err.message).toBe("Not authenticated");
+                expect(
+                    (err as Error & { data: { code: string } }).data.code
+                ).toBe(AUTH_ERROR_CODE);
                 client.disconnect();
                 resolve();
             });
@@ -82,6 +86,9 @@ describe("socketAuth", () => {
             });
             client.on("connect_error", (err) => {
                 expect(err.message).toBe("Invalid or expired token");
+                expect(
+                    (err as Error & { data: { code: string } }).data.code
+                ).toBe(AUTH_ERROR_CODE);
                 client.disconnect();
                 resolve();
             });

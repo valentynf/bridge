@@ -32,3 +32,4 @@ export const MAX_ROOM_SIZE = 4;
 export const MIN_ROOM_SIZE = 2;
 export const DISCONNECT_GRACE_MS = 30_000;
 export const LOBBY_GRACE_MS = 5_000;
+export const AUTH_ERROR_CODE = "NOT_AUTHENTICATED";

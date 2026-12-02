@@ -503,6 +503,18 @@ describe("GameScreen", () => {
             expect(container.querySelector('[class*="offline"]')).toBeNull();
         });
 
+        test("Should show the reconnecting prompt while the socket is down", () => {
+            act(() => {
+                emitEvent("disconnect");
+            });
+            screen.getByText("reconnecting...");
+
+            act(() => {
+                emitEvent("state_snapshot", snapshotData);
+            });
+            expect(screen.queryByText("reconnecting...")).toBeNull();
+        });
+
         test("round_ended event triggers a popup with winner name and scores", () => {
             const roundEndedData = {
                 winnerId: "socket03ghi",

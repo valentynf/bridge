@@ -900,10 +900,14 @@ export class GameServer {
     ) {
         const { userId } = socket.data;
         const roomCode = this.userRooms.get(userId);
-        if (!roomCode) return;
+        if (!roomCode) {
+            socket.emit("no_active_room");
+            return;
+        }
         const room = this.rooms.get(roomCode);
         if (!room) {
             this.userRooms.delete(userId);
+            socket.emit("no_active_room");
             return;
         }
         const timer = this.graceTimers.get(userId);

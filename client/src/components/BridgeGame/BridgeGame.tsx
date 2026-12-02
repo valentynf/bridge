@@ -5,7 +5,7 @@ import {
     type RoundPlayer,
     type StateSnapshotPayload,
 } from "../../../../shared/types";
-import { START_HAND_SIZE } from "../../../../shared/consts";
+import { START_HAND_SIZE, AUTH_ERROR_CODE } from "../../../../shared/consts";
 import MenuScreen from "../MenuScreen/MenuScreen";
 import LobbyScreen from "../LobbyScreen/LobbyScreen";
 import GameScreen from "../GameScreen/GameScreen";
@@ -13,7 +13,9 @@ import GameOverScreen from "../GameOverScreen/GameOverScreen";
 import { useSocket } from "../../hooks/useSocket";
 import AuthScreen from "../AuthScreen/AuthScreen";
 import apiClient from "../../api/apiClient";
+import type { AxiosError } from "axios";
 import { useToast } from "../../hooks/useToast";
+import GamePrompt from "../GamePrompt/GamePrompt";
 
 function BridgeGame() {
     const [currentView, setCurrentView] = useState<ScreenType>("auth");
@@ -34,7 +36,7 @@ function BridgeGame() {
             try {
                 const response = await apiClient.get("/auth/me");
                 setCurrentUser(response.data);
-                setCurrentView("menu");
+                setCurrentView("loading");
                 socket.connect();
             } catch {
                 setCurrentView("auth");
@@ -54,6 +56,34 @@ function BridgeGame() {
         setCurrentView("auth");
     };
 
+    const handleBackToMenu = async () => {
+        setRoomCode("");
+        setRoomMembers([]);
+        setGameOverData(null);
+        setPlayers([]);
+        try {
+            await apiClient.get("/auth/me");
+            setCurrentView("menu");
+        } catch (error) {
+            const response = (error as AxiosError).response;
+            if (!response || response.status !== 401) {
+                setCurrentView("menu");
+                showToast({
+                    level: "error",
+                    message: "Could not verify your session",
+                });
+                return;
+            }
+            socket.disconnect();
+            setCurrentUser(null);
+            setCurrentView("auth");
+            showToast({
+                level: "error",
+                message: "Your session has expired, please log in again",
+            });
+        }
+    };
+
     useEffect(() => {
         playersRef.current = players;
     }, [players]);
@@ -71,6 +101,13 @@ function BridgeGame() {
                 jackSuit: null,
                 pendingPrompt: null,
             });
+        });
+        socket.on("no_active_room", () => {
+            setRoomCode("");
+            setRoomMembers([]);
+            setPlayers([]);
+            setInitialGameData(null);
+            setCurrentView("menu");
         });
         socket.on("state_snapshot", (data) => {
             setPlayers(data.players);
@@ -110,6 +147,17 @@ function BridgeGame() {
             setCurrentView("game-over");
         });
         socket.on("connect_error", (err) => {
+            const data = (err as Error & { data?: { code: string } }).data;
+            if (data && data.code === AUTH_ERROR_CODE) {
+                socket.disconnect();
+                setCurrentUser(null);
+                setCurrentView("auth");
+                showToast({
+                    level: "error",
+                    message: "Your session has expired, please log in again",
+                });
+                return;
+            }
             showToast({
                 level: "error",
                 message: `Connection error: ${err.message}`,
@@ -119,6 +167,7 @@ function BridgeGame() {
         return () => {
             socket.off("round_started");
             socket.off("state_snapshot");
+            socket.off("no_active_room");
             socket.off("room_created");
             socket.off("room_updated");
             socket.off("player_ready_update");
@@ -134,10 +183,15 @@ function BridgeGame() {
                 <AuthScreen
                     onAuthSuccess={(user) => {
                         setCurrentUser(user);
-                        setCurrentView("menu");
+                        setCurrentView("loading");
                         socket.connect();
                     }}
                 />
+            )}
+            {currentView === "loading" && (
+                <GamePrompt>
+                    <h1>loading...</h1>
+                </GamePrompt>
             )}
             {currentView === "menu" && currentUser && (
                 <MenuScreen
@@ -160,13 +214,7 @@ function BridgeGame() {
             )}
             {currentView === "game-over" && gameOverData !== null && (
                 <GameOverScreen
-                    onBackToMenuClick={() => {
-                        setRoomCode("");
-                        setRoomMembers([]);
-                        setGameOverData(null);
-                        setPlayers([]);
-                        setCurrentView("menu");
-                    }}
+                    onBackToMenuClick={handleBackToMenu}
                     {...gameOverData}
                 />
             )}

@@ -671,18 +671,25 @@ describe("registerSocketEvents", () => {
             expect(userRooms.has(insertedUsers[1].id)).toBe(true);
         });
 
+        test("Should tell a socket with no room that it has none", async () => {
+            clientSockets[0].disconnect();
+
+            await new Promise((res) => {
+                clientSockets[0].once("no_active_room", () => res(undefined));
+                clientSockets[0].connect();
+            });
+        });
+
         test("Should drop a stale room index on reconnect", async () => {
             userRooms.set(insertedUsers[0].id, "ZZZZZ");
 
             clientSockets[0].disconnect();
             await new Promise((res) => {
-                clientSockets[0].once("connect", () => res(undefined));
+                clientSockets[0].once("no_active_room", () => res(undefined));
                 clientSockets[0].connect();
             });
 
-            await vi.waitFor(() => {
-                expect(userRooms.has(insertedUsers[0].id)).toBe(false);
-            });
+            expect(userRooms.has(insertedUsers[0].id)).toBe(false);
         });
 
         test("Should keep the member when one of their tabs closes", async () => {
