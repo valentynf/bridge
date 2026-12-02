@@ -1,12 +1,18 @@
 set -e
 
-echo "▸ typecheck: server"
-(cd server && npx tsc -b)
-echo "✔ typecheck: server"
+Y='\033[0;33m'
+G='\033[0;32m'
+N='\033[0m'
+start() { printf "%b● %s%b\n" "$Y" "$1" "$N"; }
+ok()    { printf "%b✔ %s%b\n" "$G" "$1" "$N"; }
 
-echo "▸ typecheck: client"
+start "typecheck: server"
+(cd server && npx tsc -b)
+ok "typecheck: server"
+
+start "typecheck: client"
 (cd client && npx tsc -b)
-echo "✔ typecheck: client"
+ok "typecheck: client"
 
 npx lint-staged
 (cd server && npm test)
