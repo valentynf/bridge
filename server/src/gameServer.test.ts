@@ -52,7 +52,7 @@ describe("registerSocketEvents", () => {
         ClientToServerEvents
     >[] = [];
     const rateLimiter = createEventsRateLimiter(10, 1000);
-    const TEST_GRACE_MS = 50;
+    const TEST_GRACE_MS = 300;
     const mathRandomSpy = vi.spyOn(Math, "random");
     let predictableDeck: Card[] | undefined = undefined;
     const predictableShuffleDeck = (unshuffledDeck: Card[]): Card[] => {
@@ -74,6 +74,7 @@ describe("registerSocketEvents", () => {
             rooms,
             userRooms,
             graceMs: TEST_GRACE_MS,
+            lobbyGraceMs: TEST_GRACE_MS,
             rateLimiter,
         });
 
@@ -621,6 +622,180 @@ describe("registerSocketEvents", () => {
                 });
 
                 clientSockets[0].emit("create_room");
+            });
+        });
+    });
+
+    describe("reconnect", () => {
+        test("Should keep the lobby member and resend the room when they return", async () => {
+            const roomCode = await new Promise<string>((resolve) => {
+                clientSockets[0].once("room_created", (payload) =>
+                    resolve(payload.roomCode)
+                );
+                clientSockets[0].emit("create_room");
+            });
+
+            await new Promise((res) => {
+                clientSockets[1].once("room_updated", () => res(undefined));
+                clientSockets[1].emit("join_room", { roomCode });
+            });
+
+            const droppedSpy = vi.fn();
+            clientSockets[0].on("room_updated", droppedSpy);
+
+            const rejoinedPromise = new Promise((res) => {
+                clientSockets[1].once("room_updated", ({ roomMembers }) => {
+                    expect(roomMembers.length).toBe(2);
+                    res(undefined);
+                });
+            });
+
+            clientSockets[1].disconnect();
+            clientSockets[1].connect();
+
+            await rejoinedPromise;
+            await new Promise((res) => setTimeout(res, TEST_GRACE_MS * 2));
+
+            expect(droppedSpy).not.toHaveBeenCalled();
+            expect(rooms.get(roomCode)!.members.length).toBe(2);
+            expect(userRooms.has(insertedUsers[1].id)).toBe(true);
+        });
+
+        describe("Mid-game reconnect", () => {
+            let roomCode: string;
+
+            beforeEach(
+                () =>
+                    new Promise<void>((resolve) => {
+                        clientSockets[0].once(
+                            "room_created",
+                            (payload) => (roomCode = payload.roomCode)
+                        );
+                        clientSockets[0].once("room_updated", () => {
+                            clientSockets[1].emit("join_room", {
+                                roomCode,
+                            });
+                        });
+                        clientSockets[1].once("room_updated", () => {
+                            clientSockets[2].emit("join_room", {
+                                roomCode,
+                            });
+                        });
+                        clientSockets[2].once("room_updated", () => {
+                            mathRandomSpy.mockReturnValue(0.1);
+                            clientSockets[0].emit("player_ready");
+                            clientSockets[1].emit("player_ready");
+                            clientSockets[2].emit("player_ready");
+                        });
+                        clientSockets[0].once("round_started", () => resolve());
+
+                        clientSockets[0].emit("create_room");
+                    })
+            );
+
+            test("Should send a snapshot to the returning player and notify the room", async () => {
+                const returningPlayerSpy = vi.fn();
+                clientSockets[2].on("player_reconnected", returningPlayerSpy);
+
+                await new Promise((res) => {
+                    clientSockets[0].once("player_disconnected", () =>
+                        res(undefined)
+                    );
+                    clientSockets[2].disconnect();
+                });
+
+                const reconnectedPromise = new Promise((res) => {
+                    clientSockets[0].once(
+                        "player_reconnected",
+                        ({ playerId }) => {
+                            expect(playerId).toBe(insertedUsers[2].id);
+                            res(undefined);
+                        }
+                    );
+                });
+
+                const snapshotPromise = new Promise((res) => {
+                    clientSockets[2].once("state_snapshot", (snapshot) => {
+                        expect(snapshot.hand.length).toBe(START_HAND_SIZE);
+                        expect(snapshot.players.length).toBe(3);
+                        expect(
+                            snapshot.players.every(
+                                ({ isConnected }) => isConnected
+                            )
+                        ).toBe(true);
+                        expect(snapshot.pendingPrompt).toBe(null);
+                        res(undefined);
+                    });
+                });
+
+                clientSockets[2].connect();
+
+                await Promise.all([reconnectedPromise, snapshotPromise]);
+
+                expect(returningPlayerSpy).not.toHaveBeenCalled();
+                expect(rooms.get(roomCode)!.members[2].isConnected).toBe(true);
+            });
+
+            test("Should reflect the current round state in the snapshot", async () => {
+                const { gameState } = rooms.get(roomCode)!;
+                gameState!.players[1].hand.pop();
+                gameState!.activePile.unshift({ rank: "J", suit: "hearts" });
+                gameState!.jackSuit = "clubs";
+                gameState!.currentPlayerIndex = 2;
+                gameState!.isPendingSuitDeclaration = true;
+
+                await new Promise((res) => {
+                    clientSockets[0].once("player_disconnected", () =>
+                        res(undefined)
+                    );
+                    clientSockets[2].disconnect();
+                });
+
+                const snapshotPromise = new Promise((res) => {
+                    clientSockets[2].once("state_snapshot", (snapshot) => {
+                        expect(snapshot.players[1].handCount).toBe(
+                            START_HAND_SIZE - 1
+                        );
+                        expect(snapshot.activePileTopCard).toEqual({
+                            rank: "J",
+                            suit: "hearts",
+                        });
+                        expect(snapshot.jackSuit).toBe("clubs");
+                        expect(snapshot.currentPlayerIndex).toBe(2);
+                        expect(snapshot.pendingPrompt).toBe("suit_pick");
+                        res(undefined);
+                    });
+                });
+
+                clientSockets[2].connect();
+
+                await snapshotPromise;
+            });
+
+            test("Should not forfeit the player when they return in time", async () => {
+                const forfeitedSpy = vi.fn();
+                clientSockets[0].on("player_forfeited", forfeitedSpy);
+
+                await new Promise((res) => {
+                    clientSockets[0].once("player_disconnected", () =>
+                        res(undefined)
+                    );
+                    clientSockets[2].disconnect();
+                });
+
+                await new Promise((res) => {
+                    clientSockets[2].once("state_snapshot", () =>
+                        res(undefined)
+                    );
+                    clientSockets[2].connect();
+                });
+
+                await new Promise((res) => setTimeout(res, TEST_GRACE_MS * 2));
+
+                expect(forfeitedSpy).not.toHaveBeenCalled();
+                expect(rooms.get(roomCode)!.members.length).toBe(3);
+                expect(rooms.get(roomCode)!.gameState!.players.length).toBe(3);
+                expect(userRooms.has(insertedUsers[2].id)).toBe(true);
             });
         });
     });

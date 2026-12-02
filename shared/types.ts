@@ -65,6 +65,22 @@ export type RoundStartedPayload = {
     players: RoundPlayer[];
 };
 
+export type SnapshotPlayer = RoundPlayer & {
+    handCount: number;
+    isConnected: boolean;
+};
+
+export type StateSnapshotPayload = {
+    hand: Card[];
+    activePileTopCard: Card;
+    drawPileSize: DrawPileSize;
+    dealerIndex: number;
+    currentPlayerIndex: number;
+    players: SnapshotPlayer[];
+    jackSuit: CardSuit | null;
+    pendingPrompt: "suit_pick" | "bridge" | "jack_bonus" | null;
+};
+
 export interface ServerToClientEvents {
     room_created: (payload: { roomCode: string }) => void;
     room_updated: (payload: { roomMembers: LobbyMember[] }) => void;
@@ -78,6 +94,8 @@ export interface ServerToClientEvents {
         graceMs: number;
     }) => void;
     player_forfeited: (payload: { playerId: string }) => void;
+    player_reconnected: (payload: { playerId: string }) => void;
+    state_snapshot: (payload: StateSnapshotPayload) => void;
     round_started: (payload: RoundStartedPayload) => void;
     game_started: () => void;
     cards_played: (payload: {

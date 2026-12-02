@@ -127,11 +127,15 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 | Event                 | Dir | Audience    | Payload                 |
 | --------------------- | --- | ----------- | ----------------------- |
 | `player_disconnected` | S→C | all in room | `{ playerId, graceMs }` |
+| `player_reconnected`  | S→C | all in room | `{ playerId }`          |
 | `player_forfeited`    | S→C | all in room | `{ playerId }`          |
+| `state_snapshot`      | S→C | sender only | `StateSnapshotPayload`  |
 
-Fires only while a room is `in_progress`. `graceMs` is how long the server holds the seat. If the player returns in time the game resumes; otherwise `player_forfeited` is broadcast, the current round is voided, and a fresh round starts without them.
+Fires only while a room is `in_progress`. `graceMs` is how long the server holds the seat. If the player returns in time, `player_reconnected` is broadcast and the game resumes; otherwise `player_forfeited` is broadcast, the current round is voided, and a fresh round starts without them.
 
 `LobbyMember.isConnected` carries the same information as state rather than as a signal, so a client rendering the room later still knows who is missing.
+
+`state_snapshot` is sent to a socket that reconnects into an `in_progress` room. It is `round_started` plus the state that drifts mid-round: every player's `handCount` and `isConnected`, the declared `jackSuit` when a Jack is on top, and `pendingPrompt` — the prompt this player still owes an answer to, if any.
 
 ---
 
@@ -195,6 +199,5 @@ Fires only while a room is `in_progress`. `graceMs` is how long the server holds
 ## Out of scope (v1)
 
 - `choose_8_distribution` / `distribute_8s` — 8s distribution choice deferred to v2
-- Reconnection events
 - Spectator events
 - Chat
