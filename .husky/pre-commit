@@ -1,3 +1,4 @@
+set -e
 npx lint-staged
-cd server && npm test
-cd ../client && npm test
+(cd server && npx tsc -b && npm test)
+(cd client && npx tsc -b && npm test)
