@@ -229,6 +229,41 @@ describe("BridgeGame", () => {
         expect(container.querySelector('[class*="lobby-root"]')).toBeNull();
     });
 
+    test("Should switch to game view on state_snapshot", async () => {
+        container = await renderAuthenticated();
+        act(() => {
+            emitEvent("state_snapshot", {
+                hand: [{ rank: "7", suit: "hearts" }],
+                activePileTopCard: { rank: "J", suit: "clubs" },
+                dealerIndex: 0,
+                currentPlayerIndex: 0,
+                drawPileSize: "medium",
+                players: [
+                    {
+                        id: "socket01abc",
+                        nickname: "valentyn",
+                        score: 0,
+                        handCount: 5,
+                        isConnected: true,
+                    },
+                    {
+                        id: "socket02def",
+                        nickname: "player2nd",
+                        score: 0,
+                        handCount: 5,
+                        isConnected: true,
+                    },
+                ],
+                jackSuit: null,
+                pendingPrompt: null,
+            });
+        });
+        expect(
+            container.querySelector('[class*="gamescreen-root"]')
+        ).not.toBeNull();
+        expect(container.querySelector('[class*="menu-root"]')).toBeNull();
+    });
+
     test("Should switch to game over view on game_over", () => {
         act(() => {
             emitEvent("round_started", {

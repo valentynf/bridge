@@ -9,7 +9,6 @@ import type {
     LobbyRoom,
     RoundPlayer,
     ServerToClientEvents,
-    SnapshotPlayer,
     StateSnapshotPayload,
 } from "../../shared/types.js";
 import { generateRoomCode, getDrawPileSize } from "./functions/utility.js";
@@ -944,7 +943,7 @@ export class GameServer {
                 .filter(({ isConnected }) => isConnected)
                 .map(({ id }) => id)
         );
-        const players: SnapshotPlayer[] = gameState.players.map(
+        const players: StateSnapshotPayload["players"] = gameState.players.map(
             ({ nickname, id, score, hand }) => ({
                 nickname,
                 id,

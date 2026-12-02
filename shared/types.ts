@@ -65,18 +65,13 @@ export type RoundStartedPayload = {
     players: RoundPlayer[];
 };
 
-export type SnapshotPlayer = RoundPlayer & {
-    handCount: number;
-    isConnected: boolean;
-};
-
 export type StateSnapshotPayload = {
     hand: Card[];
     activePileTopCard: Card;
     drawPileSize: DrawPileSize;
     dealerIndex: number;
     currentPlayerIndex: number;
-    players: SnapshotPlayer[];
+    players: (RoundPlayer & { handCount: number; isConnected: boolean })[];
     jackSuit: CardSuit | null;
     pendingPrompt: "suit_pick" | "bridge" | "jack_bonus" | null;
 };

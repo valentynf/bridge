@@ -40,6 +40,7 @@ describe("registerSocketEvents", () => {
     let gameServer: GameServer;
     let tokens: string[];
     let insertedUsers: InferSelectModel<typeof users>[];
+    let port: number;
     const getScore = (
         scores: { playerId: string; score: number }[],
         playerIndex: number
@@ -48,6 +49,10 @@ describe("registerSocketEvents", () => {
     const rooms: Map<string, LobbyRoom> = new Map<string, LobbyRoom>();
     const userRooms: Map<string, string> = new Map<string, string>();
     const clientSockets: ClientSocket<
+        ServerToClientEvents,
+        ClientToServerEvents
+    >[] = [];
+    const extraSockets: ClientSocket<
         ServerToClientEvents,
         ClientToServerEvents
     >[] = [];
@@ -115,7 +120,7 @@ describe("registerSocketEvents", () => {
         await new Promise<void>((resolve) => {
             httpServer.listen(() => resolve());
         });
-        const port = (httpServer.address() as AddressInfo).port;
+        port = (httpServer.address() as AddressInfo).port;
 
         for (let i = 0; i < 5; i++) {
             const clientSocket = ioc(`http://localhost:${port}`, {
@@ -147,6 +152,11 @@ describe("registerSocketEvents", () => {
     afterEach(() => {
         rateLimiter.reset();
         return new Promise<void>((resolve) => {
+            extraSockets.forEach((extraSocket) => {
+                extraSocket.removeAllListeners();
+                extraSocket.disconnect();
+            });
+            extraSockets.length = 0;
             clientSockets.forEach((clientSocket) => {
                 clientSocket.removeAllListeners();
                 clientSocket.disconnect();
@@ -661,6 +671,47 @@ describe("registerSocketEvents", () => {
             expect(userRooms.has(insertedUsers[1].id)).toBe(true);
         });
 
+        test("Should drop a stale room index on reconnect", async () => {
+            userRooms.set(insertedUsers[0].id, "ZZZZZ");
+
+            clientSockets[0].disconnect();
+            await new Promise((res) => {
+                clientSockets[0].once("connect", () => res(undefined));
+                clientSockets[0].connect();
+            });
+
+            await vi.waitFor(() => {
+                expect(userRooms.has(insertedUsers[0].id)).toBe(false);
+            });
+        });
+
+        test("Should keep the member when one of their tabs closes", async () => {
+            const roomCode = await new Promise<string>((resolve) => {
+                clientSockets[0].once("room_created", (payload) =>
+                    resolve(payload.roomCode)
+                );
+                clientSockets[0].emit("create_room");
+            });
+
+            const secondTab: ClientSocket<
+                ServerToClientEvents,
+                ClientToServerEvents
+            > = ioc(`http://localhost:${port}`, {
+                extraHeaders: { Cookie: `token=${tokens[0]}` },
+            });
+            extraSockets.push(secondTab);
+
+            await new Promise((res) => {
+                secondTab.once("room_updated", () => res(undefined));
+            });
+
+            secondTab.disconnect();
+            await new Promise((res) => setTimeout(res, TEST_GRACE_MS * 2));
+
+            expect(rooms.get(roomCode)!.members.length).toBe(1);
+            expect(userRooms.has(insertedUsers[0].id)).toBe(true);
+        });
+
         describe("Mid-game reconnect", () => {
             let roomCode: string;
 
@@ -796,6 +847,26 @@ describe("registerSocketEvents", () => {
                 expect(rooms.get(roomCode)!.members.length).toBe(3);
                 expect(rooms.get(roomCode)!.gameState!.players.length).toBe(3);
                 expect(userRooms.has(insertedUsers[2].id)).toBe(true);
+            });
+
+            test("Should not announce a reconnect when another tab opens", async () => {
+                const reconnectedSpy = vi.fn();
+                clientSockets[0].on("player_reconnected", reconnectedSpy);
+
+                const secondTab: ClientSocket<
+                    ServerToClientEvents,
+                    ClientToServerEvents
+                > = ioc(`http://localhost:${port}`, {
+                    extraHeaders: { Cookie: `token=${tokens[2]}` },
+                });
+                extraSockets.push(secondTab);
+
+                await new Promise((res) => {
+                    secondTab.once("state_snapshot", () => res(undefined));
+                });
+
+                expect(reconnectedSpy).not.toHaveBeenCalled();
+                expect(rooms.get(roomCode)!.members[2].isConnected).toBe(true);
             });
         });
     });

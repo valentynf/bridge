@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import {
     type LobbyMember,
     type RoundPlayer,
-    type RoundStartedPayload,
+    type StateSnapshotPayload,
 } from "../../../../shared/types";
+import { START_HAND_SIZE } from "../../../../shared/consts";
 import MenuScreen from "../MenuScreen/MenuScreen";
 import LobbyScreen from "../LobbyScreen/LobbyScreen";
 import GameScreen from "../GameScreen/GameScreen";
@@ -21,8 +22,8 @@ function BridgeGame() {
     const [gameOverData, setGameOverData] = useState<GameEndData | null>(null);
     const [players, setPlayers] = useState<RoundPlayer[]>([]);
     const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-    const [roundStartData, setRoundStartData] =
-        useState<RoundStartedPayload | null>(null);
+    const [initialGameData, setInitialGameData] =
+        useState<StateSnapshotPayload | null>(null);
     const socket = useSocket();
     const showToast = useToast();
 
@@ -60,7 +61,21 @@ function BridgeGame() {
     useEffect(() => {
         socket.on("round_started", (data) => {
             setPlayers(data.players);
-            setRoundStartData(data);
+            setInitialGameData({
+                ...data,
+                players: data.players.map((player) => ({
+                    ...player,
+                    handCount: START_HAND_SIZE,
+                    isConnected: true,
+                })),
+                jackSuit: null,
+                pendingPrompt: null,
+            });
+        });
+        socket.on("state_snapshot", (data) => {
+            setPlayers(data.players);
+            setInitialGameData(data);
+            setCurrentView("game");
         });
         socket.on("room_created", ({ roomCode }) => {
             setRoomCode(roomCode);
@@ -103,6 +118,7 @@ function BridgeGame() {
 
         return () => {
             socket.off("round_started");
+            socket.off("state_snapshot");
             socket.off("room_created");
             socket.off("room_updated");
             socket.off("player_ready_update");
@@ -136,9 +152,9 @@ function BridgeGame() {
                     currentUserId={currentUser.id}
                 />
             )}
-            {currentView === "game" && currentUser && roundStartData && (
+            {currentView === "game" && currentUser && initialGameData && (
                 <GameScreen
-                    initialRoundData={roundStartData}
+                    initialRoundData={initialGameData}
                     currentUser={currentUser}
                 />
             )}

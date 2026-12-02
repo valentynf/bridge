@@ -3,7 +3,7 @@ import {
     type CardSuit,
     type Card,
     type DrawPileSize,
-    type RoundStartedPayload,
+    type StateSnapshotPayload,
 } from "../../../../shared/types";
 import { useEffect, useRef, useState } from "react";
 import { useSocket } from "../../hooks/useSocket";
@@ -28,7 +28,7 @@ import { buildEffectsMessage, getSuitSymbol } from "../../utils";
 
 type GameScreenProps = {
     currentUser: AuthUser;
-    initialRoundData: RoundStartedPayload;
+    initialRoundData: StateSnapshotPayload;
 };
 
 function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
@@ -43,15 +43,15 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
         initialRoundData.currentPlayerIndex
     );
     const [players, setPlayers] = useState<ClientPlayer[]>(
-        initialRoundData.players.map((player) => ({
-            ...player,
-            handCount: START_HAND_SIZE,
-            isConnected: true,
-        }))
+        initialRoundData.players
     );
     const [cardsToPlay, setCardsToPlay] = useState<Card[]>([]);
-    const [activePrompt, setActivePrompt] = useState<PromptType>(null);
-    const [jackSuit, setJackSuit] = useState<CardSuit | null>(null);
+    const [activePrompt, setActivePrompt] = useState<PromptType>(
+        initialRoundData.pendingPrompt
+    );
+    const [jackSuit, setJackSuit] = useState<CardSuit | null>(
+        initialRoundData.jackSuit
+    );
     const [announcements, setAnnouncements] = useState<
         { id: number; text: string; cards?: Card[] }[]
     >([]);
@@ -95,6 +95,16 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 }))
             );
             setDrawPileSize(data.drawPileSize);
+        });
+        socket.on("state_snapshot", (data) => {
+            setHand(data.hand);
+            setActivePileTopCard(data.activePileTopCard);
+            setDealerIndex(data.dealerIndex);
+            setCurrentPlayerIndex(data.currentPlayerIndex);
+            setPlayers(data.players);
+            setDrawPileSize(data.drawPileSize);
+            setJackSuit(data.jackSuit);
+            setActivePrompt(data.pendingPrompt);
         });
         socket.on("turn_started", (data) => {
             setCurrentPlayerIndex(data.currentPlayerIndex);
@@ -178,6 +188,22 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
                 message: `${name} disconnected`,
             });
         });
+        socket.on("player_reconnected", ({ playerId }) => {
+            setPlayers((prev) =>
+                prev.map((player) =>
+                    player.id === playerId
+                        ? { ...player, isConnected: true }
+                        : player
+                )
+            );
+            const name = playersRef.current.find(
+                (p) => p.id === playerId
+            )!.nickname;
+            showToast({
+                level: "success",
+                message: `${name} is back`,
+            });
+        });
         socket.on("player_forfeited", ({ playerId }) => {
             const name = playersRef.current.find(
                 (p) => p.id === playerId
@@ -221,6 +247,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
 
         return () => {
             socket.off("round_started");
+            socket.off("state_snapshot");
             socket.off("turn_started");
             socket.off("hand_update");
             socket.off("cards_played");
@@ -236,6 +263,7 @@ function GameScreen({ currentUser, initialRoundData }: GameScreenProps) {
             socket.off("pile_reshuffled");
             socket.off("round_ended");
             socket.off("player_disconnected");
+            socket.off("player_reconnected");
             socket.off("player_forfeited");
         };
     }, [socket, showToast]);
