@@ -1,0 +1,5 @@
+set -e
+for d in . client server; do
+  echo "audit: $d"
+  (cd "$d" && npm audit --audit-level=high)
+done
