@@ -15,6 +15,8 @@ import { generateRoomCode, getDrawPileSize } from "./functions/utility.js";
 import {
     DISCONNECT_GRACE_MS,
     LOBBY_GRACE_MS,
+    ROOM_IDLE_MS,
+    SWEEP_INTERVAL_MS,
     MAX_ROOM_SIZE,
     MIN_ROOM_SIZE,
 } from "../../shared/consts.js";
@@ -44,6 +46,9 @@ export class GameServer {
     private graceTimers: Map<string, NodeJS.Timeout>;
     private graceMs: number;
     private lobbyGraceMs: number;
+    private sweeper: NodeJS.Timeout | undefined;
+    private roomIdleMs: number;
+    private sweepIntervalMs: number;
     private customShuffle: ((unshuffledDeck: Card[]) => Card[]) | undefined;
     private rateLimiter: ReturnType<typeof createEventsRateLimiter>;
 
@@ -60,6 +65,8 @@ export class GameServer {
             userRooms?: Map<string, string>;
             graceMs?: number;
             lobbyGraceMs?: number;
+            roomIdleMs?: number;
+            sweepIntervalMs?: number;
             rateLimiter?: ReturnType<typeof createEventsRateLimiter>;
         }
     ) {
@@ -68,9 +75,30 @@ export class GameServer {
         this.graceTimers = new Map();
         this.graceMs = options?.graceMs ?? DISCONNECT_GRACE_MS;
         this.lobbyGraceMs = options?.lobbyGraceMs ?? LOBBY_GRACE_MS;
+        this.roomIdleMs = options?.roomIdleMs ?? ROOM_IDLE_MS;
+        this.sweepIntervalMs = options?.sweepIntervalMs ?? SWEEP_INTERVAL_MS;
         this.customShuffle = options?.customShuffle;
         this.rateLimiter =
             options?.rateLimiter ?? createEventsRateLimiter(10, 1000);
+    }
+
+    startRoomSweeper() {
+        this.sweeper = setInterval(() => {
+            const deadline = Date.now() - this.roomIdleMs;
+            this.rooms.forEach((room, roomCode) => {
+                if (room.lastActivityAt > deadline) return;
+                this.io.to(roomCode).emit("no_active_room");
+                this.closeRoom(roomCode);
+            });
+        }, this.sweepIntervalMs);
+        this.sweeper.unref();
+    }
+
+    stopRoomSweeper() {
+        if (this.sweeper) {
+            clearInterval(this.sweeper);
+            this.sweeper = undefined;
+        }
     }
 
     registerSocketEvents() {
@@ -115,6 +143,7 @@ export class GameServer {
                         status: "waiting",
                         members: roomMembers,
                         gameState: undefined,
+                        lastActivityAt: Date.now(),
                     };
                     this.rooms.set(roomId, newRoom);
                     socket.data.roomCode = roomId;
@@ -890,9 +919,19 @@ export class GameServer {
         socket: Socket<ClientToServerEvents, ServerToClientEvents>,
         handler: (payload?: unknown) => void
     ) {
-        return safeHandler(handler, () => {
-            socket.emit("error", { error: "Something went wrong" });
-        });
+        return safeHandler(
+            (payload) => {
+                const { roomCode } = socket.data;
+                if (roomCode) {
+                    const room = this.rooms.get(roomCode);
+                    if (room) room.lastActivityAt = Date.now();
+                }
+                handler(payload);
+            },
+            () => {
+                socket.emit("error", { error: "Something went wrong" });
+            }
+        );
     }
 
     private rejoinRoom(

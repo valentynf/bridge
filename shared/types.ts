@@ -54,6 +54,7 @@ export type LobbyRoom = {
     status: "waiting" | "in_progress";
     members: LobbyMember[];
     gameState: BridgeGameState | undefined;
+    lastActivityAt: number;
 };
 
 export type RoundStartedPayload = {

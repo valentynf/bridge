@@ -33,3 +33,5 @@ export const MIN_ROOM_SIZE = 2;
 export const DISCONNECT_GRACE_MS = 30_000;
 export const LOBBY_GRACE_MS = 5_000;
 export const AUTH_ERROR_CODE = "NOT_AUTHENTICATED";
+export const ROOM_IDLE_MS = 60 * 60 * 1000;
+export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;

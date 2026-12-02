@@ -80,6 +80,8 @@ describe("registerSocketEvents", () => {
             userRooms,
             graceMs: TEST_GRACE_MS,
             lobbyGraceMs: TEST_GRACE_MS,
+            roomIdleMs: 1000,
+            sweepIntervalMs: 20,
             rateLimiter,
         });
 
@@ -301,6 +303,7 @@ describe("registerSocketEvents", () => {
                     status: "in_progress",
                     members: [],
                     gameState: undefined,
+                    lastActivityAt: Date.now(),
                 });
                 clientSockets[0].on("error", ({ error }) => {
                     expect(error.includes("in progress")).toBe(true);
@@ -3906,6 +3909,55 @@ describe("registerSocketEvents", () => {
             clientSockets[0].emit("create_room");
 
             await expect(roomCreatedPromise).resolves.toBeUndefined();
+        });
+    });
+
+    describe("room sweeper", () => {
+        afterEach(() => {
+            gameServer.stopRoomSweeper();
+        });
+
+        test("Should close a room that went idle", async () => {
+            const roomCode = await new Promise<string>((resolve) => {
+                clientSockets[0].once("room_created", (payload) =>
+                    resolve(payload.roomCode)
+                );
+                clientSockets[0].emit("create_room");
+            });
+            rooms.get(roomCode)!.lastActivityAt = Date.now() - 10_000;
+
+            const sweptPromise = new Promise((res) => {
+                clientSockets[0].once("no_active_room", () => res(undefined));
+            });
+
+            gameServer.startRoomSweeper();
+
+            await sweptPromise;
+
+            expect(rooms.has(roomCode)).toBe(false);
+            expect(userRooms.has(insertedUsers[0].id)).toBe(false);
+        });
+
+        test("Should postpone the sweep when the room sees activity", async () => {
+            const roomCode = await new Promise<string>((resolve) => {
+                clientSockets[0].once("room_created", (payload) =>
+                    resolve(payload.roomCode)
+                );
+                clientSockets[0].emit("create_room");
+            });
+            rooms.get(roomCode)!.lastActivityAt = Date.now() - 900;
+
+            await new Promise((res) => {
+                clientSockets[0].once("player_ready_update", () =>
+                    res(undefined)
+                );
+                clientSockets[0].emit("player_ready");
+            });
+
+            gameServer.startRoomSweeper();
+            await new Promise((res) => setTimeout(res, 300));
+
+            expect(rooms.has(roomCode)).toBe(true);
         });
     });
 });
