@@ -1,3 +1,19 @@
+set -e
+
+Y='\033[0;33m'
+G='\033[0;32m'
+N='\033[0m'
+start() { printf "%b●%b %s\n" "$Y" "$N" "$1"; }
+ok()    { printf "%b✔%b %s\n" "$G" "$N" "$1"; }
+
+start "typecheck: server"
+(cd server && npx tsc -b)
+ok "typecheck: server"
+
+start "typecheck: client"
+(cd client && npx tsc -b)
+ok "typecheck: client"
+
 npx lint-staged
-cd server && npm test
-cd ../client && npm test
+(cd server && npm test)
+(cd client && npm test)

@@ -46,6 +46,7 @@ export type LobbyMember = {
     nickname: string;
     id: string;
     isReady: boolean;
+    isConnected: boolean;
 };
 
 export type LobbyRoom = {
@@ -53,6 +54,7 @@ export type LobbyRoom = {
     status: "waiting" | "in_progress";
     members: LobbyMember[];
     gameState: BridgeGameState | undefined;
+    lastActivityAt: number;
 };
 
 export type RoundStartedPayload = {
@@ -64,14 +66,33 @@ export type RoundStartedPayload = {
     players: RoundPlayer[];
 };
 
+export type StateSnapshotPayload = {
+    hand: Card[];
+    activePileTopCard: Card;
+    drawPileSize: DrawPileSize;
+    dealerIndex: number;
+    currentPlayerIndex: number;
+    players: (RoundPlayer & { handCount: number; isConnected: boolean })[];
+    jackSuit: CardSuit | null;
+    pendingPrompt: "suit_pick" | "bridge" | "jack_bonus" | null;
+};
+
 export interface ServerToClientEvents {
     room_created: (payload: { roomCode: string }) => void;
-    room_joined: (payload: { roomMembers: LobbyMember[] }) => void;
+    room_updated: (payload: { roomMembers: LobbyMember[] }) => void;
     player_ready_update: (payload: {
         readyPlayerId: string;
         readyPlayers: LobbyMember[];
     }) => void;
     error: (payload: { error: string }) => void;
+    player_disconnected: (payload: {
+        playerId: string;
+        graceMs: number;
+    }) => void;
+    player_forfeited: (payload: { playerId: string }) => void;
+    player_reconnected: (payload: { playerId: string }) => void;
+    state_snapshot: (payload: StateSnapshotPayload) => void;
+    no_active_room: () => void;
     round_started: (payload: RoundStartedPayload) => void;
     game_started: () => void;
     cards_played: (payload: {

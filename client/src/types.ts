@@ -1,10 +1,16 @@
-import type { RoundPlayer } from "../../shared/types";
+import type { StateSnapshotPayload } from "../../shared/types";
 
-export type ClientPlayer = RoundPlayer & { handCount: number };
+export type ClientPlayer = StateSnapshotPayload["players"][number];
 
 export type PromptType = "suit_pick" | "bridge" | "jack_bonus" | null;
 
-export type ScreenType = "auth" | "menu" | "lobby" | "game" | "game-over";
+export type ScreenType =
+    | "auth"
+    | "loading"
+    | "menu"
+    | "lobby"
+    | "game"
+    | "game-over";
 
 export type RoundEndData = {
     winnerName: string;

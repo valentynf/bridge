@@ -61,12 +61,81 @@ describe("GameScreen", () => {
             dealerIndex: 3,
             currentPlayerIndex: 0,
             players: [
-                { id: "socket01abc", nickname: "valentyn", score: 0 },
-                { id: "socket02def", nickname: "player2nd", score: 15 },
-                { id: "socket03ghi", nickname: "player3rd", score: 40 },
-                { id: "socket04jkl", nickname: "player4th", score: 80 },
+                {
+                    id: "socket01abc",
+                    nickname: "valentyn",
+                    score: 0,
+                    handCount: 5,
+                    isConnected: true,
+                },
+                {
+                    id: "socket02def",
+                    nickname: "player2nd",
+                    score: 15,
+                    handCount: 5,
+                    isConnected: true,
+                },
+                {
+                    id: "socket03ghi",
+                    nickname: "player3rd",
+                    score: 40,
+                    handCount: 5,
+                    isConnected: true,
+                },
+                {
+                    id: "socket04jkl",
+                    nickname: "player4th",
+                    score: 80,
+                    handCount: 5,
+                    isConnected: true,
+                },
             ],
             drawPileSize: "medium",
+            jackSuit: null,
+            pendingPrompt: null,
+        };
+
+        const snapshotData = {
+            hand: [
+                { rank: "6", suit: "spades" },
+                { rank: "K", suit: "clubs" },
+            ],
+            activePileTopCard: { rank: "K", suit: "hearts" },
+            dealerIndex: 1,
+            currentPlayerIndex: 0,
+            players: [
+                {
+                    id: "socket01abc",
+                    nickname: "valentyn",
+                    score: 5,
+                    handCount: 2,
+                    isConnected: true,
+                },
+                {
+                    id: "socket02def",
+                    nickname: "player2nd",
+                    score: 15,
+                    handCount: 3,
+                    isConnected: false,
+                },
+                {
+                    id: "socket03ghi",
+                    nickname: "player3rd",
+                    score: 40,
+                    handCount: 2,
+                    isConnected: true,
+                },
+                {
+                    id: "socket04jkl",
+                    nickname: "player4th",
+                    score: 80,
+                    handCount: 4,
+                    isConnected: true,
+                },
+            ],
+            drawPileSize: "small",
+            jackSuit: "hearts",
+            pendingPrompt: null,
         };
 
         beforeEach(() => {
@@ -334,6 +403,118 @@ describe("GameScreen", () => {
             });
         });
 
+        test("player_disconnected should trigger a toast", () => {
+            act(() => {
+                emitEvent("player_disconnected", {
+                    playerId: "socket02def",
+                    graceMs: 30000,
+                });
+            });
+            expect(mockShowToast).toHaveBeenCalledWith({
+                level: "error",
+                message: "player2nd disconnected",
+            });
+        });
+
+        test("player_disconnected should mark the player card offline", () => {
+            act(() => {
+                emitEvent("player_disconnected", {
+                    playerId: "socket02def",
+                    graceMs: 30000,
+                });
+            });
+            const offlineCard: HTMLElement =
+                container.querySelector('[class*="offline"]')!;
+            within(offlineCard).getByText("player2nd");
+        });
+
+        test("player_forfeited should trigger a toast", () => {
+            act(() => {
+                emitEvent("player_forfeited", { playerId: "socket03ghi" });
+            });
+            expect(mockShowToast).toHaveBeenCalledWith({
+                level: "error",
+                message: "player3rd left the game",
+            });
+        });
+
+        test("state_snapshot should rehydrate the board", () => {
+            act(() => {
+                emitEvent("state_snapshot", snapshotData);
+            });
+
+            const handContainer: HTMLElement = container.querySelector(
+                '[class*="player-hand"]'
+            )!;
+            expect(
+                handContainer.querySelectorAll('[class*="card-front"]').length
+            ).toBe(2);
+
+            const drawPileContainer: HTMLElement = container.querySelector(
+                '[class*="draw-pile"]'
+            )!;
+            expect(drawPileContainer.className).toContain("small");
+
+            screen.getByText("\u2665");
+
+            const offlineCard: HTMLElement =
+                container.querySelector('[class*="offline"]')!;
+            within(offlineCard).getByText("player2nd");
+            expect(
+                offlineCard.querySelectorAll('[class*="card-back"]').length
+            ).toBe(3);
+        });
+
+        test("state_snapshot should restore a pending prompt", () => {
+            act(() => {
+                emitEvent("state_snapshot", {
+                    ...snapshotData,
+                    pendingPrompt: "bridge",
+                });
+            });
+            screen.getByText("Would you like to bridge?");
+            screen.getByRole("button", { name: "Declare Bridge" });
+        });
+
+        test("player_reconnected should trigger a toast", () => {
+            act(() => {
+                emitEvent("player_reconnected", { playerId: "socket02def" });
+            });
+            expect(mockShowToast).toHaveBeenCalledWith({
+                level: "success",
+                message: "player2nd is back",
+            });
+        });
+
+        test("player_reconnected should clear the offline overlay", () => {
+            act(() => {
+                emitEvent("player_disconnected", {
+                    playerId: "socket02def",
+                    graceMs: 30000,
+                });
+            });
+            expect(
+                container.querySelector('[class*="offline"]')
+            ).not.toBeNull();
+
+            act(() => {
+                emitEvent("player_reconnected", { playerId: "socket02def" });
+            });
+            expect(container.querySelector('[class*="offline"]')).toBeNull();
+        });
+
+        test("Should show the reconnecting prompt while the socket is down", () => {
+            act(() => {
+                emitEvent("disconnect");
+            });
+            screen.getByText("reconnecting...");
+
+            act(() => {
+                emitEvent("state_snapshot", snapshotData);
+            });
+            expect(screen.queryByText("reconnecting...")).toBeNull();
+        });
+
         test("round_ended event triggers a popup with winner name and scores", () => {
             const roundEndedData = {
                 winnerId: "socket03ghi",
@@ -419,10 +600,30 @@ describe("GameScreen", () => {
             dealerIndex: 2,
             currentPlayerIndex: 1,
             players: [
-                { id: "socket01abc", nickname: "valentyn", score: 0 },
-                { id: "socket02def", nickname: "player2nd", score: 15 },
-                { id: "socket03ghi", nickname: "player3rd", score: 40 },
+                {
+                    id: "socket01abc",
+                    nickname: "valentyn",
+                    score: 0,
+                    handCount: 5,
+                    isConnected: true,
+                },
+                {
+                    id: "socket02def",
+                    nickname: "player2nd",
+                    score: 15,
+                    handCount: 5,
+                    isConnected: true,
+                },
+                {
+                    id: "socket03ghi",
+                    nickname: "player3rd",
+                    score: 40,
+                    handCount: 5,
+                    isConnected: true,
+                },
             ],
+            jackSuit: null,
+            pendingPrompt: null,
         };
 
         beforeEach(() => {
@@ -528,9 +729,23 @@ describe("GameScreen", () => {
             dealerIndex: 1,
             currentPlayerIndex: 1,
             players: [
-                { id: "socket01abc", nickname: "valentyn", score: 0 },
-                { id: "socket02def", nickname: "player2nd", score: 15 },
+                {
+                    id: "socket01abc",
+                    nickname: "valentyn",
+                    score: 0,
+                    handCount: 5,
+                    isConnected: true,
+                },
+                {
+                    id: "socket02def",
+                    nickname: "player2nd",
+                    score: 15,
+                    handCount: 5,
+                    isConnected: true,
+                },
             ],
+            jackSuit: null,
+            pendingPrompt: null,
         };
 
         beforeEach(() => {

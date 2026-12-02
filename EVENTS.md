@@ -25,7 +25,7 @@ Other players never see another player's actual cards. They see `handCount` inst
 | `create_room`         | C→S | sender      | `{ }`                                       |
 | `room_created`        | S→C | sender      | `{ roomCode }`                              |
 | `join_room`           | C→S | sender      | `{ roomCode }`                              |
-| `room_joined`         | S→C | all in room | `{ roomMembers: LobbyMember[] }`            |
+| `room_updated`        | S→C | all in room | `{ roomMembers: LobbyMember[] }`            |
 | `player_ready`        | C→S | sender      | `{ }`                                       |
 | `player_ready_update` | S→C | all in room | `{ readyPlayerId: string, readyPlayers[] }` |
 
@@ -122,6 +122,26 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 
 ---
 
+## Disconnects
+
+| Event                 | Dir | Audience    | Payload                 |
+| --------------------- | --- | ----------- | ----------------------- |
+| `player_disconnected` | S→C | all in room | `{ playerId, graceMs }` |
+| `player_reconnected`  | S→C | all in room | `{ playerId }`          |
+| `player_forfeited`    | S→C | all in room | `{ playerId }`          |
+| `state_snapshot`      | S→C | sender only | `StateSnapshotPayload`  |
+| `no_active_room`      | S→C | sender only | (none)                  |
+
+Fires only while a room is `in_progress`. `graceMs` is how long the server holds the seat. If the player returns in time, `player_reconnected` is broadcast and the game resumes; otherwise `player_forfeited` is broadcast, the current round is voided, and a fresh round starts without them.
+
+`LobbyMember.isConnected` carries the same information as state rather than as a signal, so a client rendering the room later still knows who is missing.
+
+`state_snapshot` is sent to a socket that reconnects into an `in_progress` room. It is `round_started` plus the state that drifts mid-round: every player's `handCount` and `isConnected`, the declared `jackSuit` when a Jack is on top, and `pendingPrompt` — the prompt this player still owes an answer to, if any.
+
+Every connection is answered: a socket joining an `in_progress` room gets `state_snapshot`, one joining a `waiting` room gets `room_updated`, and one that belongs to no room gets `no_active_room`. A client can therefore always tell where it stands without asking.
+
+---
+
 ## Errors
 
 | Event   | Dir | Audience    | Payload             |
@@ -182,6 +202,5 @@ Bridge is triggered when the top 4 cards on the active pile are the same rank af
 ## Out of scope (v1)
 
 - `choose_8_distribution` / `distribute_8s` — 8s distribution choice deferred to v2
-- Reconnection events
 - Spectator events
 - Chat

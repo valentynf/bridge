@@ -20,6 +20,9 @@
     "overrides": {
         "@esbuild-kit/core-utils": {
             "esbuild": "^0.25.0"
+        },
+        "engine.io-client": {
+            "ws": "^8.23.1"
         }
     },
     "devDependencies": {

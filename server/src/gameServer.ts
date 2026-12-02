@@ -9,9 +9,17 @@ import type {
     LobbyRoom,
     RoundPlayer,
     ServerToClientEvents,
+    StateSnapshotPayload,
 } from "../../shared/types.js";
 import { generateRoomCode, getDrawPileSize } from "./functions/utility.js";
-import { MAX_ROOM_SIZE, MIN_ROOM_SIZE } from "../../shared/consts.js";
+import {
+    DISCONNECT_GRACE_MS,
+    LOBBY_GRACE_MS,
+    ROOM_IDLE_MS,
+    SWEEP_INTERVAL_MS,
+    MAX_ROOM_SIZE,
+    MIN_ROOM_SIZE,
+} from "../../shared/consts.js";
 import {
     applyPendingEffects,
     checkCanPlay,
@@ -34,6 +42,13 @@ import type { SocketData } from "./types/socketio.js";
 
 export class GameServer {
     private rooms: Map<string, LobbyRoom>;
+    private userRooms: Map<string, string>;
+    private graceTimers: Map<string, NodeJS.Timeout>;
+    private graceMs: number;
+    private lobbyGraceMs: number;
+    private sweeper: NodeJS.Timeout | undefined;
+    private roomIdleMs: number;
+    private sweepIntervalMs: number;
     private customShuffle: ((unshuffledDeck: Card[]) => Card[]) | undefined;
     private rateLimiter: ReturnType<typeof createEventsRateLimiter>;
 
@@ -47,18 +62,49 @@ export class GameServer {
         options?: {
             customShuffle?: (unshuffledDeck: Card[]) => Card[];
             rooms?: Map<string, LobbyRoom>;
+            userRooms?: Map<string, string>;
+            graceMs?: number;
+            lobbyGraceMs?: number;
+            roomIdleMs?: number;
+            sweepIntervalMs?: number;
             rateLimiter?: ReturnType<typeof createEventsRateLimiter>;
         }
     ) {
         this.rooms = options?.rooms ?? new Map();
+        this.userRooms = options?.userRooms ?? new Map();
+        this.graceTimers = new Map();
+        this.graceMs = options?.graceMs ?? DISCONNECT_GRACE_MS;
+        this.lobbyGraceMs = options?.lobbyGraceMs ?? LOBBY_GRACE_MS;
+        this.roomIdleMs = options?.roomIdleMs ?? ROOM_IDLE_MS;
+        this.sweepIntervalMs = options?.sweepIntervalMs ?? SWEEP_INTERVAL_MS;
         this.customShuffle = options?.customShuffle;
         this.rateLimiter =
             options?.rateLimiter ?? createEventsRateLimiter(10, 1000);
     }
 
+    startRoomSweeper() {
+        this.sweeper = setInterval(() => {
+            const deadline = Date.now() - this.roomIdleMs;
+            this.rooms.forEach((room, roomCode) => {
+                if (room.lastActivityAt > deadline) return;
+                this.io.to(roomCode).emit("no_active_room");
+                this.closeRoom(roomCode);
+            });
+        }, this.sweepIntervalMs);
+        this.sweeper.unref();
+    }
+
+    stopRoomSweeper() {
+        if (this.sweeper) {
+            clearInterval(this.sweeper);
+            this.sweeper = undefined;
+        }
+    }
+
     registerSocketEvents() {
         this.io.on("connection", (socket) => {
             socket.join(socket.data.userId);
+            this.rejoinRoom(socket);
             socket.on(
                 "create_room",
                 this.safe(socket, () => {
@@ -74,12 +120,22 @@ export class GameServer {
                         return;
                     }
 
+                    const existingRoomCode = this.userRooms.get(
+                        socket.data.userId
+                    );
+                    if (existingRoomCode) {
+                        socket.emit("error", {
+                            error: `You are already in the room: ${existingRoomCode}`,
+                        });
+                        return;
+                    }
                     const roomId = generateRoomCode();
                     const roomMembers: LobbyMember[] = [
                         {
                             nickname: socket.data.nickname,
                             id: socket.data.userId,
                             isReady: false,
+                            isConnected: true,
                         },
                     ];
                     const newRoom: LobbyRoom = {
@@ -87,11 +143,14 @@ export class GameServer {
                         status: "waiting",
                         members: roomMembers,
                         gameState: undefined,
+                        lastActivityAt: Date.now(),
                     };
                     this.rooms.set(roomId, newRoom);
+                    socket.data.roomCode = roomId;
+                    this.userRooms.set(socket.data.userId, roomId);
                     socket.emit("room_created", { roomCode: roomId });
                     socket.join(roomId);
-                    this.io.to(roomId).emit("room_joined", { roomMembers });
+                    this.io.to(roomId).emit("room_updated", { roomMembers });
                 })
             );
             socket.on(
@@ -102,6 +161,15 @@ export class GameServer {
                     ) {
                         socket.emit("error", {
                             error: "Event sending rate limit reached, wait for a moment",
+                        });
+                        return;
+                    }
+                    const existingRoomCode = this.userRooms.get(
+                        socket.data.userId
+                    );
+                    if (existingRoomCode) {
+                        socket.emit("error", {
+                            error: `You are already in the room: ${existingRoomCode}`,
                         });
                         return;
                     }
@@ -138,10 +206,13 @@ export class GameServer {
                         nickname: socket.data.nickname,
                         id: socket.data.userId,
                         isReady: false,
+                        isConnected: true,
                     };
                     roomToJoin.members.push(newLobbyMember);
+                    socket.data.roomCode = roomCode;
+                    this.userRooms.set(socket.data.userId, roomCode);
                     socket.join(roomCode);
-                    this.io.to(roomCode).emit("room_joined", {
+                    this.io.to(roomCode).emit("room_updated", {
                         roomMembers: roomToJoin.members,
                     });
                 })
@@ -160,11 +231,7 @@ export class GameServer {
                         });
                         return;
                     }
-                    const currentRoomCode = [...socket.rooms].filter(
-                        (roomId) =>
-                            roomId !== socket.id &&
-                            roomId !== socket.data.userId
-                    )[0];
+                    const currentRoomCode = socket.data.roomCode;
                     if (!currentRoomCode) {
                         socket.emit("error", {
                             error: `BUG: The player hasn't joined a room`,
@@ -183,7 +250,7 @@ export class GameServer {
                     );
                     if (!currentRoomMember) {
                         socket.emit("error", {
-                            error: `Player is not a member of the room (BUG: socket.rooms and rooms inconsistency!)`,
+                            error: `Player is not a member of the room (BUG: socket.data.roomCode and rooms inconsistency!)`,
                         });
                         return;
                     }
@@ -814,6 +881,37 @@ export class GameServer {
                     );
                 })
             );
+            socket.on("disconnect", () => {
+                const { roomCode, userId } = socket.data;
+                if (!roomCode) return;
+                if (this.io.sockets.adapter.rooms.has(userId)) return;
+                const room = this.rooms.get(roomCode);
+                if (!room) return;
+                if (room.status === "in_progress") {
+                    const member = room.members.find(({ id }) => id === userId);
+                    if (!member) return;
+                    member.isConnected = false;
+                    this.io.to(roomCode).emit("player_disconnected", {
+                        playerId: userId,
+                        graceMs: this.graceMs,
+                    });
+                    this.graceTimers.set(
+                        userId,
+                        setTimeout(
+                            () => this.forfeitPlayer(roomCode, userId),
+                            this.graceMs
+                        )
+                    );
+                    return;
+                }
+                this.graceTimers.set(
+                    userId,
+                    setTimeout(
+                        () => this.dropLobbyMember(roomCode, userId),
+                        this.lobbyGraceMs
+                    )
+                );
+            });
         });
     }
 
@@ -821,17 +919,150 @@ export class GameServer {
         socket: Socket<ClientToServerEvents, ServerToClientEvents>,
         handler: (payload?: unknown) => void
     ) {
-        return safeHandler(handler, () => {
-            socket.emit("error", { error: "Something went wrong" });
+        return safeHandler(
+            (payload) => {
+                const { roomCode } = socket.data;
+                if (roomCode) {
+                    const room = this.rooms.get(roomCode);
+                    if (room) room.lastActivityAt = Date.now();
+                }
+                handler(payload);
+            },
+            () => {
+                socket.emit("error", { error: "Something went wrong" });
+            }
+        );
+    }
+
+    private rejoinRoom(
+        socket: Socket<ClientToServerEvents, ServerToClientEvents>
+    ) {
+        const { userId } = socket.data;
+        const roomCode = this.userRooms.get(userId);
+        if (!roomCode) {
+            socket.emit("no_active_room");
+            return;
+        }
+        const room = this.rooms.get(roomCode);
+        if (!room) {
+            this.userRooms.delete(userId);
+            socket.emit("no_active_room");
+            return;
+        }
+        const timer = this.graceTimers.get(userId);
+        if (timer) {
+            clearTimeout(timer);
+            this.graceTimers.delete(userId);
+        }
+        socket.data.roomCode = roomCode;
+        socket.join(roomCode);
+        if (room.status === "in_progress") {
+            const member = room.members.find(({ id }) => id === userId);
+            if (member && !member.isConnected) {
+                member.isConnected = true;
+                this.io
+                    .to(roomCode)
+                    .except(socket.id)
+                    .emit("player_reconnected", { playerId: userId });
+            }
+            this.sendStateSnapshot(socket, room);
+            return;
+        }
+        socket.emit("room_updated", { roomMembers: room.members });
+    }
+
+    private sendStateSnapshot(
+        socket: Socket<ClientToServerEvents, ServerToClientEvents>,
+        room: LobbyRoom
+    ) {
+        const { gameState } = room;
+        if (!gameState) return;
+        const { userId } = socket.data;
+        const self = gameState.players.find(({ id }) => id === userId);
+        if (!self) return;
+
+        const connectedIds = new Set(
+            room.members
+                .filter(({ isConnected }) => isConnected)
+                .map(({ id }) => id)
+        );
+        const players: StateSnapshotPayload["players"] = gameState.players.map(
+            ({ nickname, id, score, hand }) => ({
+                nickname,
+                id,
+                score,
+                handCount: hand.length,
+                isConnected: connectedIds.has(id),
+            })
+        );
+
+        const activePileTopCard = gameState.activePile[0];
+        const isMyTurn =
+            gameState.players[gameState.currentPlayerIndex].id === userId;
+        const canBridge =
+            gameState.activePile.length >= 4 &&
+            new Set(gameState.activePile.slice(0, 4).map((card) => card.rank))
+                .size === 1;
+
+        let pendingPrompt: StateSnapshotPayload["pendingPrompt"] = null;
+        if (isMyTurn) {
+            if (gameState.pendingJackBonusCount) pendingPrompt = "jack_bonus";
+            else if (gameState.isPendingSuitDeclaration)
+                pendingPrompt = "suit_pick";
+            else if (canBridge) pendingPrompt = "bridge";
+        }
+
+        socket.emit("state_snapshot", {
+            hand: self.hand,
+            activePileTopCard,
+            drawPileSize: getDrawPileSize(gameState.drawPile.length),
+            dealerIndex: gameState.currentDealerIndex,
+            currentPlayerIndex: gameState.currentPlayerIndex,
+            players,
+            jackSuit:
+                activePileTopCard.rank === "J" ? gameState.jackSuit : null,
+            pendingPrompt,
+        });
+    }
+
+    private removeMemberFromRoom(userId: string): LobbyRoom | undefined {
+        const roomCode = this.userRooms.get(userId);
+        if (!roomCode) return;
+        this.userRooms.delete(userId);
+        const room = this.rooms.get(roomCode);
+        if (!room) return;
+        room.members = room.members.filter((member) => member.id !== userId);
+        if (room.members.length === 0) {
+            this.rooms.delete(roomCode);
+            return;
+        }
+        return room;
+    }
+
+    private closeRoom(roomCode: string) {
+        const room = this.rooms.get(roomCode);
+        if (room) {
+            room.members.forEach(({ id }) => {
+                this.userRooms.delete(id);
+                const timer = this.graceTimers.get(id);
+                if (timer) {
+                    clearTimeout(timer);
+                    this.graceTimers.delete(id);
+                }
+            });
+        }
+        this.rooms.delete(roomCode);
+        this.io.sockets.sockets.forEach((socket) => {
+            if (socket.data.roomCode !== roomCode) return;
+            socket.data.roomCode = undefined;
+            socket.leave(roomCode);
         });
     }
 
     private getGameContext(
         socket: Socket<ClientToServerEvents, ServerToClientEvents>
     ): { currentRoomCode: string; gameState: BridgeGameState } | undefined {
-        const currentRoomCode = [...socket.rooms].filter(
-            (roomId) => roomId !== socket.id && roomId !== socket.data.userId
-        )[0];
+        const currentRoomCode = socket.data.roomCode;
         if (!currentRoomCode) {
             socket.emit("error", {
                 error: `The player hasn't joined any room`,
@@ -918,56 +1149,98 @@ export class GameServer {
                 })),
                 winnerId: nextRoundPlayers[0].id,
             });
+            this.closeRoom(currentRoomCode);
         } else {
-            let highestScore: number = -1;
-            let nextDealerIndex: number = 0;
-            for (let i = 0; i < nextRoundPlayers.length; i++) {
-                if (nextRoundPlayers[i].score > highestScore) {
-                    highestScore = nextRoundPlayers[i].score;
-                    nextDealerIndex = i;
-                } else if (nextRoundPlayers[i].score === highestScore) {
-                    nextDealerIndex = Math.random() > 0.5 ? nextDealerIndex : i;
-                }
+            this.startNextRound(gameState);
+        }
+    }
+
+    private startNextRound(gameState: BridgeGameState) {
+        const nextRoundPlayers = gameState.players;
+        let highestScore: number = -1;
+        let nextDealerIndex: number = 0;
+        for (let i = 0; i < nextRoundPlayers.length; i++) {
+            if (nextRoundPlayers[i].score > highestScore) {
+                highestScore = nextRoundPlayers[i].score;
+                nextDealerIndex = i;
+            } else if (nextRoundPlayers[i].score === highestScore) {
+                nextDealerIndex = Math.random() > 0.5 ? nextDealerIndex : i;
             }
+        }
 
-            Object.assign(
-                gameState,
-                generateInitialState(
-                    nextRoundPlayers.map((player) => ({
-                        nickname: player.nickname,
-                        id: player.id,
-                        isReady: true,
-                    })),
-                    nextDealerIndex,
-                    this.customShuffle
-                )
-            );
-
-            for (let i = 0; i < nextRoundPlayers.length; i++) {
-                gameState.players[i].score = nextRoundPlayers[i].score;
-            }
-
-            if (gameState.activePile[0].rank === "6")
-                gameState.isCoveringRequired = true;
-
-            const roundPlayers: RoundPlayer[] = gameState.players.map(
-                (player) => ({
+        Object.assign(
+            gameState,
+            generateInitialState(
+                nextRoundPlayers.map((player) => ({
                     nickname: player.nickname,
                     id: player.id,
-                    score: player.score,
-                })
-            );
+                    isReady: true,
+                    isConnected: true,
+                })),
+                nextDealerIndex,
+                this.customShuffle
+            )
+        );
 
-            gameState.players.forEach(({ id, hand }) => {
-                this.io.to(id).emit("round_started", {
-                    hand,
-                    activePileTopCard: gameState.activePile[0],
-                    drawPileSize: getDrawPileSize(gameState.drawPile.length),
-                    dealerIndex: gameState.currentDealerIndex,
-                    currentPlayerIndex: gameState.currentDealerIndex,
-                    players: roundPlayers,
-                });
-            });
+        for (let i = 0; i < nextRoundPlayers.length; i++) {
+            gameState.players[i].score = nextRoundPlayers[i].score;
         }
+
+        if (gameState.activePile[0].rank === "6")
+            gameState.isCoveringRequired = true;
+
+        const roundPlayers: RoundPlayer[] = gameState.players.map((player) => ({
+            nickname: player.nickname,
+            id: player.id,
+            score: player.score,
+        }));
+
+        gameState.players.forEach(({ id, hand }) => {
+            this.io.to(id).emit("round_started", {
+                hand,
+                activePileTopCard: gameState.activePile[0],
+                drawPileSize: getDrawPileSize(gameState.drawPile.length),
+                dealerIndex: gameState.currentDealerIndex,
+                currentPlayerIndex: gameState.currentDealerIndex,
+                players: roundPlayers,
+            });
+        });
+    }
+
+    private dropLobbyMember(roomCode: string, userId: string) {
+        this.graceTimers.delete(userId);
+        const updatedRoom = this.removeMemberFromRoom(userId);
+        if (!updatedRoom) return;
+        updatedRoom.members.forEach((member) => {
+            member.isReady = false;
+        });
+        this.io.to(roomCode).emit("room_updated", {
+            roomMembers: updatedRoom.members,
+        });
+    }
+
+    private forfeitPlayer(roomCode: string, userId: string) {
+        this.graceTimers.delete(userId);
+        const room = this.rooms.get(roomCode);
+        if (!room || !room.gameState) return;
+
+        this.io.to(roomCode).emit("player_forfeited", { playerId: userId });
+
+        const { gameState } = room;
+        gameState.players = gameState.players.filter(({ id }) => id !== userId);
+        this.removeMemberFromRoom(userId);
+
+        if (gameState.players.length === 1) {
+            this.io.to(roomCode).emit("game_over", {
+                finalScores: gameState.players.map(({ id, score }) => ({
+                    playerId: id,
+                    score,
+                })),
+                winnerId: gameState.players[0].id,
+            });
+            this.closeRoom(roomCode);
+            return;
+        }
+        this.startNextRound(gameState);
     }
 }

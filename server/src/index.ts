@@ -26,8 +26,18 @@ io.use(socketAuth);
 const gameServer = new GameServer(io);
 
 gameServer.registerSocketEvents();
+gameServer.startRoomSweeper();
 
 server.listen(port, () => {
     /* eslint no-console: "off" */
     console.log(`listening on port ${port}`);
 });
+
+const shutdown = () => {
+    gameServer.stopRoomSweeper();
+    io.close();
+    server.close();
+};
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { LobbyMember } from "../../../../shared/types";
 import styles from "./LobbyScreen.module.css";
 import { useSocket } from "../../hooks/useSocket";
@@ -8,16 +7,18 @@ import { getColorFromString } from "../../utils";
 type LobbyProps = {
     roomMembers: LobbyMember[];
     roomCode: string;
+    currentUserId: string;
 };
 
-function LobbyScreen({ roomMembers, roomCode }: LobbyProps) {
+function LobbyScreen({ roomMembers, roomCode, currentUserId }: LobbyProps) {
     const socket = useSocket();
     const showToast = useToast();
-    const [isReadyClicked, setIsReadyClicked] = useState<boolean>(false);
+    const isReady = roomMembers.some(
+        ({ id, isReady }) => id === currentUserId && isReady
+    );
 
     const readyClickHandler = () => {
         socket.emit("player_ready");
-        setIsReadyClicked(true);
     };
 
     const copyCodeClickHandler = () => {
@@ -70,7 +71,7 @@ function LobbyScreen({ roomMembers, roomCode }: LobbyProps) {
                 <button
                     onClick={readyClickHandler}
                     className={styles["button-ready"]}
-                    disabled={isReadyClicked}
+                    disabled={isReady}
                 >
                     Ready
                 </button>
