@@ -63,5 +63,4 @@ Client on Netlify, server on Railway (Docker), database on Neon.
 
 ## Status
 
-In active development. Game logic and multiplayer flow are playable end to end.
-Reconnection handling and the security pass come next.
+In active development. Game logic and multiplayer flow are playable end to end. UI overhaul in process.
